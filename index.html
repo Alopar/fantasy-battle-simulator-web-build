@@ -5,14 +5,18 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 	<title>Fantasy Battle Simulator</title>
 	<link rel="stylesheet" href="src/styles/main.css" />
+	<link rel="stylesheet" href="src/ui/toolkit/toolkit.css" />
+	<link rel="stylesheet" href="src/styles/start.css" />
+	<link rel="stylesheet" href="src/styles/deployment.css" />
+	<link rel="stylesheet" href="src/styles/progress.css" />
+	<link rel="stylesheet" href="src/styles/loading.css" />
+	<link rel="stylesheet" href="src/styles/hud.css" />
+	<link rel="stylesheet" href="src/styles/unit-details.css" />
 </head>
 <body>
 	<div id="app">
-		<header class="app-header">
-			<h1>Fantasy Battle Simulator</h1>
-		</header>
-		<main id="screen" class="screen">
-			<p id="loading-status">Загрузка…</p>
+		<main id="screen" class="screen-host">
+			<div class="loading k-toolkit"><div class="loading-content"><div class="loading-sigil" aria-hidden="true">◇</div><p id="loading-status" class="loading-status" role="status">…</p></div></div>
 		</main>
 	</div>
 	<script type="module" src="src/main.js"></script>

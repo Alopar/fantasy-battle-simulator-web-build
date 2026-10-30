@@ -11,3 +11,6 @@ export const MAX_CORPSES_PER_CELL = 6;
 
 /** Отступ от краёв клетки в долях клетки: труп не ложится впритык к границе. */
 export const CORPSE_MARGIN = 0.15;
+
+/** Длительность перехода от живого спрайта к трупу, в тиках. */
+export const DEATH_TICKS = 2;

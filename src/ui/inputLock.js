@@ -5,7 +5,6 @@
  * Свои указатели и команды игры (камера, холст редактора, кнопки, поля) не трогает:
  * у события снимается только действие браузера, слушатели игры его по-прежнему получают.
  * Браузеру остаются F5 и Shift+F5 (перезагрузка и сброс кэша), F11, F12 и Escape.
- * Закрытие вкладки (Ctrl+W и соседние команды) браузер странице не отдаёт: уход спрашивает подтверждение.
  */
 
 const FIELD_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
@@ -20,11 +19,6 @@ const EDITABLE_SELECTOR = [
 
 /** Клавиши, которые страница не перехватывает. Shift+F5 тоже: Shift здесь не мешает. */
 const BROWSER_KEYS = new Set(['F5', 'F11', 'F12', 'Escape']);
-
-/** Пока идёт перезагрузка по F5, подтверждение ухода не показываем. */
-let reloadAllowed = false;
-/** @type {number} */
-let reloadTimer = 0;
 
 /** Сочетания с Ctrl/Cmd, которые правят текст в поле, а не вызывают команду браузера. */
 const FIELD_EDIT_CODES = new Set([
@@ -63,25 +57,16 @@ function isBrowserPassthrough(event) {
 	return BROWSER_KEYS.has(event.key) || BROWSER_KEYS.has(event.code);
 }
 
-/** @param {KeyboardEvent} event */
-function isReloadKey(event) {
-	return isBrowserPassthrough(event) && (event.key === 'F5' || event.code === 'F5');
-}
-
-function allowPendingReload() {
-	reloadAllowed = true;
-	window.clearTimeout(reloadTimer);
-	reloadTimer = window.setTimeout(() => {
-		reloadAllowed = false;
-	}, 2000);
-}
-
 /**
  * true — браузер должен выполнить действие сам: ввод в поле или оставленные ему клавиши.
  * @param {KeyboardEvent} event
  */
 function allowKeyDefault(event) {
 	if (isBrowserPassthrough(event)) return true;
+	// Toolkit buttons, checkboxes and sliders use native keyboard activation/navigation.
+	if (!event.ctrlKey && !event.metaKey && !event.altKey && event.target instanceof Element
+		&& event.target.closest('.k-toolkit')
+		&& ['Tab', 'Enter', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.code)) return true;
 	if (!isEditableField(event.target)) return false;
 	// AltGr печатает символ и приходит как Ctrl+Alt без Shift.
 	if (event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey) return true;
@@ -93,7 +78,6 @@ function allowKeyDefault(event) {
 
 /** @param {KeyboardEvent} event */
 function onBrowserKey(event) {
-	if (event.type === 'keydown' && isReloadKey(event)) allowPendingReload();
 	if (allowKeyDefault(event)) return;
 	event.preventDefault();
 }
@@ -137,11 +121,4 @@ export function lockBrowserGestures() {
 		if (event.ctrlKey || event.metaKey) event.preventDefault();
 	}, { capture: true, passive: false });
 
-	// Ctrl+W, Ctrl+T, Ctrl+N и закрытие окна браузер не отдаёт странице: preventDefault их не отменяет.
-	// Подтверждение не даёт вкладке исчезнуть сразу. Жест нужен: до первого клика браузер диалог не покажет.
-	window.addEventListener('beforeunload', (event) => {
-		if (reloadAllowed) return;
-		event.preventDefault();
-		event.returnValue = '';
-	});
 }

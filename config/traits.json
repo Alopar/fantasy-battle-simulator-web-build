@@ -1,0 +1,45 @@
+{
+	"traits": [
+		{
+			"id": "juggernaut",
+			"name": { "ru": "Джаггернаут", "en": "Juggernaut" },
+			"description": {
+				"ru": "Если юнит занимает клетку целиком или несколько клеток, он проходит через малые деревья, мгновенно снося их. Большие деревья остаются препятствиями.",
+				"en": "Units occupying a whole cell or multiple cells walk through small trees, destroying them instantly. Large trees remain obstacles."
+			}
+		},
+		{
+			"id": "fast",
+			"name": {
+				"ru": "Быстрый",
+				"en": "Fast"
+			},
+			"description": {
+				"ru": "Шаг каждый тик хода. Удар в этот тик отменяет шаг только этого тика, следующие тики юнит проходит.",
+				"en": "A step every tick of the turn. A hit this tick cancels only that tick's step; the unit still steps on the later ticks."
+			}
+		},
+		{
+			"id": "pushing",
+			"name": {
+				"ru": "Толкающий",
+				"en": "Pushing"
+			},
+			"description": {
+				"ru": "При движении расталкивает обычных союзников на соседние клетки, предпочитая отодвигать их от врага. Если места нет, меняется с ними местами. Сдвинутые юниты больше не шагают в этом ходу.",
+				"en": "Pushes ordinary allies into neighboring cells when moving, preferably away from the enemy. If there is no room, swaps places with them. Displaced units cannot step again this turn."
+			}
+		},
+		{
+			"id": "slow",
+			"name": {
+				"ru": "Медленный",
+				"en": "Slow"
+			},
+			"description": {
+				"ru": "Один шаг за ход. Шаг ждёт попытки удара и проходит, только когда удара не случилось.",
+				"en": "One step per turn. The step waits for the strike attempt and happens only when the strike did not."
+			}
+		}
+	]
+}

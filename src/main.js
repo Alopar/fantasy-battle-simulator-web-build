@@ -1,6 +1,7 @@
 /**
- * Точка входа. Главный экран выбирает пресет расстановки и seed, редактор рисует пресеты,
- * расчёт идёт порциями под окном прогресса, после расчёта открывается проигрыватель в 3D-диораме.
+ * Точка входа. Экраны лежат стопкой: стартовый, поверх него подготовка боя,
+ * поверх подготовки — редактор или проигрыватель. «Назад» снимает только верхний экран.
+ * Расчёт идёт порциями под окном прогресса, после расчёта открывается проигрыватель в 3D-диораме.
  *
  * Логика симуляции живёт в core/, отрисовка — в ui/, данные — в data/.
  * Модули подключаются нативно (ES modules), сборщика нет.
@@ -12,31 +13,40 @@
 
 import { createBattleSolver, simulateBattle, battleHash, TICKS_PER_TURN } from './core/battle.js';
 import { BattlePlayer } from './core/playback.js';
+import { initAudio, setMusicScene } from './audio/index.js';
+import { createBattleAudio } from './audio/battle.js';
 import { createDirtTimeline } from './core/dirt.js';
 import { buildFlights, buildImpacts } from './core/vfx.js';
 import { ARROW_EFFECTS } from './data/projectiles.js';
 import {
-	SIDE_ROLES,
 	createBenchPreset,
 	createPreset,
 	presetSideCounts,
 	presetToBattleSetup,
 } from './core/preset.js';
+import { addMessages, sideRole, t } from './i18n/index.js';
+import { loadPresetConfig } from './data/presets.js';
+import { loadObjectConfig, objectLocaleTables } from './data/objects.js';
+import { loadUnitConfig, unitLocaleTables } from './data/units.js';
 import { createScene, loadSky } from './ui/scene.js';
 import { createCorpseSprites, createUnitSprites, loadUnitSprites } from './ui/sprites.js';
 import { loadDecorAssets } from './ui/decorAssets.js';
 import { createLoadingView } from './ui/loading.js';
 import { createUnitShadows } from './ui/shadows.js';
 import { createDirt } from './ui/dirt.js';
-import { createProjectiles } from './ui/projectiles.js';
+import { createProjectiles, loadProjectileSprites } from './ui/projectiles.js';
 import { createVfx } from './ui/vfx.js';
 import { createTrails } from './ui/trails.js';
 import { createHud } from './ui/hud.js';
+import { createUnitDetails } from './ui/unitDetails.js';
+import { createHealthBars } from './ui/healthBars.js';
 import { lockBrowserGestures } from './ui/inputLock.js';
 import { createMenu } from './ui/menu.js';
+import { createStartScreen } from './ui/start.js';
+import { fitStage } from './ui/stage.js';
 import { createEditor } from './ui/editor.js';
 import { createProgressWindow } from './ui/progress.js';
-import { escapeHtml, formatDuration } from './ui/format.js';
+import { formatDuration } from './ui/format.js';
 import { loadPresets, newPresetId, savePresets } from './ui/storage.js';
 
 const APP_VERSION = '0.2.0';
@@ -50,20 +60,29 @@ const NEW_PRESET_HEIGHT = 12;
 
 /** @type {HTMLElement | null} */
 let screen = null;
-/** @type {{dispose: () => void} | null} */
-let current = null;
+
+/**
+ * @typedef {object} ScreenEntry
+ * @property {string} id
+ * @property {HTMLElement} el
+ * @property {{dispose: () => void}} view
+ */
+
+/** Стопка экранов. Нижние не уничтожаются, пока верхний их закрывает. */
+/** @type {ScreenEntry[]} */
+const stack = [];
+
 /** @type {import('./core/preset.js').Preset[]} */
 let presets = [];
-/** Выбранный на главном экране пресет и последний seed: восстанавливаются после возврата в меню. */
+/** Выбранный на экране подготовки пресет. */
 let selectedId = null;
-let lastSeed = DEFAULT_SEED;
 
 /** @param {unknown} error */
 function showError(error) {
 	const status = document.getElementById('loading-status');
 	const message = error instanceof Error ? error.message : String(error);
 	if (status) {
-		status.textContent = `Ошибка запуска: ${message}`;
+		status.textContent = t('error.startup', { message });
 		status.closest('.loading')?.classList.add('is-error');
 	}
 	console.error(error);
@@ -101,20 +120,21 @@ function runBench(setup, seed, perSide) {
  * Монтирует проигрыватель боя в контейнер.
  * @param {HTMLElement} container
  * @param {import('./core/battle.js').BattleRecord} record
- * @param {{sideNames: [string, string], note?: string, calcMs?: number, onExit?: () => void}} options
+ * @param {{note?: string | (() => string), calcMs?: number, onExit?: () => void}} options
  * @returns {{dispose: () => void}}
  */
 function mountBattle(container, record, options) {
-	const { sideNames, note, calcMs, onExit } = options;
+	const { note, calcMs, onExit } = options;
 	const player = new BattlePlayer(record);
-	const view = createScene(container, { width: record.width, height: record.height });
+	const view = createScene(container, { width: record.width, height: record.height }, { seed: record.seed });
 	const dirt = createDirt(createDirtTimeline(record));
 	view.scene.add(dirt.mesh);
+	view.setDirtTexture(dirt.texture);
 	const shadows = createUnitShadows(record.unitTypes);
 	view.scene.add(shadows.mesh);
 	const corpses = createCorpseSprites(player.corpses);
 	view.scene.add(corpses.mesh);
-	const sprites = createUnitSprites(record.unitTypes, record.unitVariants);
+	const sprites = createUnitSprites(record.unitTypes);
 	view.scene.add(sprites.mesh);
 	const projectiles = createProjectiles(player.frame.projX.length, player.stuck);
 	view.scene.add(projectiles.group);
@@ -123,15 +143,19 @@ function mountBattle(container, record, options) {
 	view.scene.add(vfx.group);
 	const trails = createTrails(flights);
 	view.scene.add(trails.group);
+	const healthBars = createHealthBars(container, record.unitTypes);
+	const audio = createBattleAudio(record);
+	const unitDetails = createUnitDetails(container, { player, record });
 	const hud = createHud(container, {
 		player,
 		record,
 		hash: battleHash(record),
-		sideNames,
 		note,
 		calcMs,
 		onExit,
 		onResetView: () => view.resetView(),
+		onToggleGrid: () => view.toggleGrid(),
+		gridVisible: view.gridVisible,
 	});
 
 	let last = null;
@@ -150,7 +174,10 @@ function mountBattle(container, record, options) {
 		vfx.update(player.time);
 		trails.update(player.time, view.camera);
 		hud.update(frame);
+		unitDetails.update(frame);
 		view.update(dt);
+		audio.update(player, view.camera, now / 1000);
+		healthBars.update(frame, player.ws.hp, player.mountNow, view);
 		frameId = requestAnimationFrame(loop);
 	};
 	frameId = requestAnimationFrame(loop);
@@ -160,6 +187,9 @@ function mountBattle(container, record, options) {
 	return {
 		dispose() {
 			cancelAnimationFrame(frameId);
+			audio.dispose();
+			healthBars.dispose();
+			unitDetails.dispose();
 			hud.dispose();
 			dirt.dispose();
 			shadows.dispose();
@@ -173,35 +203,98 @@ function mountBattle(container, record, options) {
 	};
 }
 
-/** Очищает экран и освобождает текущий экран (меню, редактор или бой). */
-function disposeCurrent() {
-	if (current) current.dispose();
-	current = null;
-	if (screen) screen.innerHTML = '';
+/** Прячет экраны под верхним: они остаются в дереве и держат прокрутку, поля и выбор. */
+function syncStack() {
+	setMusicScene(stack.at(-1)?.id === 'battle' ? 'battle' : 'menu');
+	for (let i = 0; i < stack.length; i++) {
+		const covered = i < stack.length - 1;
+		stack[i].el.classList.toggle('is-covered', covered);
+		if (covered) stack[i].el.setAttribute('inert', '');
+		else stack[i].el.removeAttribute('inert');
+	}
 }
 
-/** Главный экран: список пресетов и seed. */
-function showMenu() {
-	disposeCurrent();
-	if (!screen) return;
-	screen.className = 'screen menu-screen';
-	current = createMenu(screen, {
+/**
+ * Кладёт экран поверх стопки. Экран с тем же id второй раз не открывается.
+ * @param {string} id
+ * @param {string} className
+ * @param {(el: HTMLElement) => {dispose: () => void}} mount
+ */
+function pushScreen(id, className, mount) {
+	if (!screen || stack.some((entry) => entry.id === id)) return;
+	const el = document.createElement('div');
+	el.className = `screen-layer ${className}`;
+	el.dataset.screen = id;
+	screen.appendChild(el);
+	stack.push({ id, el, view: mount(el) });
+	syncStack();
+}
+
+/** Запоминает выбранный пресет с живого экрана подготовки. */
+function rememberMenu() {
+	const entry = stack.find((item) => item.id === 'menu');
+	if (!entry) return;
+	const selected = entry.el.querySelector('.preset-item.selected');
+	const id = selected instanceof HTMLElement ? selected.dataset.id : undefined;
+	if (id && presets.some((preset) => preset.id === id)) selectedId = id;
+}
+
+/** Снимает верхний экран. Стартовый остаётся корнем стопки. */
+function popScreen() {
+	const top = stack.at(-1);
+	if (!top || top.id === 'start') return;
+	if (top.id === 'menu') rememberMenu();
+	stack.pop();
+	top.view.dispose();
+	top.el.remove();
+	syncStack();
+}
+
+/** @returns {Parameters<typeof createMenu>[1]} */
+function menuOptions() {
+	return {
 		presets,
 		selectedId,
-		seed: lastSeed,
+		onBack: popScreen,
 		onPlay: startPlay,
 		onCreate: () =>
 			openEditor(
 				createPreset({
 					id: newPresetId(),
-					name: `Пресет ${presets.length + 1}`,
+					name: t('preset.numbered', { n: presets.length + 1 }),
 					width: NEW_PRESET_WIDTH,
 					height: NEW_PRESET_HEIGHT,
 				}),
 			),
 		onEdit: (preset) => openEditor(preset),
 		onDelete: deletePreset,
-	});
+	};
+}
+
+/**
+ * Заново собирает подготовку боя на её месте в стопке.
+ * Стартовый экран под ней не трогается.
+ */
+function remountMenu(preferredId = null) {
+	const index = stack.findIndex((entry) => entry.id === 'menu');
+	if (index < 0) return;
+	rememberMenu();
+	if (preferredId !== null) selectedId = preferredId;
+	const entry = stack[index];
+	entry.view.dispose();
+	entry.el.replaceChildren();
+	entry.view = createMenu(entry.el, menuOptions());
+	syncStack();
+}
+
+/** Стартовый экран: плашка, «Начать» и «Настройки». Корень стопки, назад с него нет. */
+function showStart() {
+	pushScreen('start', 'start-screen', (el) => createStartScreen(el, { onStart: showMenu }));
+}
+
+/** Подготовка боя поверх стартового экрана: пресеты. */
+function showMenu() {
+	pushScreen('menu', 'menu-screen', (el) => createMenu(el, menuOptions()));
 }
 
 /**
@@ -209,23 +302,23 @@ function showMenu() {
  * @param {import('./core/preset.js').Preset} preset Копия для редактирования.
  */
 function openEditor(preset) {
-	disposeCurrent();
-	if (!screen) return;
-	screen.className = 'screen editor-screen';
-	current = createEditor(screen, {
-		preset,
-		onSave: (next) => {
-			const exists = presets.some((item) => item.id === next.id);
-			const updated = exists
-				? presets.map((item) => (item.id === next.id ? next : item))
-				: [...presets, next];
-			savePresets(updated);
-			presets = updated;
-			selectedId = next.id;
-			showMenu();
-		},
-		onBack: showMenu,
-	});
+	pushScreen('editor', 'editor-screen', (el) =>
+		createEditor(el, {
+			preset,
+			onSave: (next) => {
+				const exists = presets.some((item) => item.id === next.id);
+				const updated = exists
+					? presets.map((item) => (item.id === next.id ? next : item))
+					: [...presets, next];
+				savePresets(updated);
+				presets = updated;
+				selectedId = next.id;
+				popScreen();
+				remountMenu(next.id);
+			},
+			onBack: popScreen,
+		}),
+	);
 }
 
 /** @param {import('./core/preset.js').Preset} preset */
@@ -239,7 +332,7 @@ function deletePreset(preset) {
 	}
 	presets = updated;
 	if (selectedId === preset.id) selectedId = null;
-	showMenu();
+	remountMenu();
 }
 
 /**
@@ -249,12 +342,22 @@ function deletePreset(preset) {
  */
 function startPlay(preset, seed) {
 	selectedId = preset.id;
-	lastSeed = seed;
 	const [left, right] = presetSideCounts(preset);
-	const name = escapeHtml(preset.name);
+	const name = preset.name;
 	startCalculation(presetToBattleSetup(preset), seed, {
-		summary: `Пресет «${name}» · поле ${preset.width}×${preset.height} · seed ${seed} · ${SIDE_ROLES[0]}: ${left} против ${SIDE_ROLES[1]}: ${right}`,
-		note: `пресет «${name}»`,
+		details: { name, width: preset.width, height: preset.height, seed, initial: [left, right] },
+		summary: () =>
+			t('battle.summary', {
+				name,
+				width: preset.width,
+				height: preset.height,
+				seed,
+				leftName: sideRole(0),
+				left,
+				rightName: sideRole(1),
+				right,
+			}),
+		note: () => t('preset.note', { name }),
 	});
 }
 
@@ -265,15 +368,13 @@ function startPlay(preset, seed) {
  * @param {number} calcMs Время расчёта боя.
  */
 function openBattle(record, meta, calcMs) {
-	disposeCurrent();
-	if (!screen) return;
-	screen.className = 'screen battle-screen';
-	current = mountBattle(screen, record, {
-		sideNames: SIDE_ROLES,
-		note: meta.note,
-		calcMs,
-		onExit: showMenu,
-	});
+	pushScreen('battle', 'battle-screen', (el) =>
+		mountBattle(el, record, {
+			note: meta.note,
+			calcMs,
+			onExit: popScreen,
+		}),
+	);
 }
 
 /**
@@ -292,7 +393,7 @@ function nextBatch(batch, elapsedMs) {
  * Считает бой по кадрам и показывает прогресс в окне.
  * @param {import('./core/battle.js').BattleSetup} setup
  * @param {number} seed
- * @param {{summary: string, note?: string}} meta Строка для окна и подпись для проигрывателя.
+ * @param {{summary: () => string, details?: import('./ui/progress.js').ProgressWindowOptions['details'], note?: string | (() => string)}} meta Параметры окна и подпись для проигрывателя.
  */
 function startCalculation(setup, seed, meta) {
 	const solver = createBattleSolver(setup, seed);
@@ -306,7 +407,7 @@ function startCalculation(setup, seed, meta) {
 	/** @type {import('./ui/progress.js').ProgressWindow} */
 	const windowView = createProgressWindow({
 		summary: meta.summary,
-		sideNames: SIDE_ROLES,
+		details: meta.details,
 		onCancel: () => {
 			stopped = true;
 			windowView.dispose();
@@ -334,9 +435,11 @@ function startCalculation(setup, seed, meta) {
 			record = solver.result();
 			calcMs += performance.now() - t1;
 			const { winner, tickCount } = record;
-			const outcome = winner < 0 ? 'Ничья' : `Победа: ${SIDE_ROLES[winner]}`;
 			const turns = Math.ceil(tickCount / TICKS_PER_TURN);
-			windowView.showResult(`${outcome} · ходов: ${turns} · рассчитан за ${formatDuration(calcMs)}`);
+			windowView.showResult(() => {
+				const outcome = winner < 0 ? t('battle.draw') : t('battle.victory', { side: sideRole(winner) });
+				return t('battle.result', { outcome, turns, time: formatDuration(calcMs) });
+			});
 		} else {
 			requestAnimationFrame(calcFrame);
 		}
@@ -347,29 +450,58 @@ function startCalculation(setup, seed, meta) {
 async function start() {
 	screen = document.getElementById('screen');
 	if (!screen) {
-		throw new Error('Не найден элемент #screen в index.html');
+		throw new Error(t('error.noScreen'));
 	}
-	// Спрайты юнитов, декор и небо нужны бою: все файлы грузятся на экране загрузки до первого экрана.
+	// Конфиг юнитов, спрайты, декор и небо грузятся на экране загрузки до первого экрана.
 	const loading = createLoadingView(screen);
 	/** Последний прогресс каждого набора: полоса считает их вместе. */
-	const progress = { units: { done: 0, total: 0 }, decor: { done: 0, total: 0 }, sky: { done: 0, total: 0 } };
-	/** @param {'units' | 'decor' | 'sky'} set */
-	const reportProgress = (set) => ({ done, total, label }) => {
-		progress[set] = { done, total };
+	const progress = {
+		config: { done: 0, total: 3 },
+		units: { done: 0, total: 0 },
+		decor: { done: 0, total: 0 },
+		sky: { done: 0, total: 0 },
+	};
+	let label = t('load.units');
+	const paintProgress = () => {
 		loading.setProgress(
-			progress.units.done + progress.decor.done + progress.sky.done,
-			progress.units.total + progress.decor.total + progress.sky.total,
+			progress.config.done + progress.units.done + progress.decor.done + progress.sky.done,
+			progress.config.total + progress.units.total + progress.decor.total + progress.sky.total,
 			label,
 		);
 	};
+	/** @param {'units' | 'decor' | 'sky'} set */
+	const reportProgress = (set) => ({ done, total, label: next }) => {
+		progress[set] = { done, total };
+		label = next;
+		paintProgress();
+	};
 	try {
+		paintProgress();
+		await loadUnitConfig();
+		progress.config.done = 1;
+		label = t('load.objects');
+		paintProgress();
+		await loadObjectConfig();
+		const texts = unitLocaleTables();
+		const objectTexts = objectLocaleTables();
+		addMessages('ru', texts.ru);
+		addMessages('en', texts.en);
+		addMessages('ru', objectTexts.ru);
+		addMessages('en', objectTexts.en);
+		progress.config.done = 2;
+		label = t('load.presets');
+		paintProgress();
+		await loadPresetConfig();
+		progress.config.done = 3;
+		paintProgress();
 		await Promise.all([
 			loadUnitSprites(reportProgress('units')),
 			loadDecorAssets(reportProgress('decor')),
+			loadProjectileSprites(),
 			loadSky(reportProgress('sky')),
 		]);
 	} catch (error) {
-		loading.showError(`Ошибка запуска: ${error instanceof Error ? error.message : String(error)}`);
+		loading.showError(t('error.startup', { message: error instanceof Error ? error.message : String(error) }));
 		throw error;
 	}
 	loading.dispose();
@@ -379,15 +511,17 @@ async function start() {
 		const perSide = Number(bench);
 		const setup = presetToBattleSetup(createBenchPreset(perSide, 'bench'));
 		const { record, note, simMs } = runBench(setup, DEFAULT_SEED, perSide);
-		screen.classList.add('battle-screen');
-		current = mountBattle(screen, record, { sideNames: SIDE_ROLES, note, calcMs: simMs });
+		pushScreen('battle', 'battle-screen', (el) => mountBattle(el, record, { note, calcMs: simMs }));
 		return;
 	}
 
 	console.info(`Fantasy Battle Simulator ${APP_VERSION}`);
 	presets = loadPresets();
-	showMenu();
+	showStart();
 }
 
 lockBrowserGestures();
+initAudio();
+fitStage();
+window.addEventListener('resize', fitStage);
 start().catch(showError);

@@ -1,27 +1,37 @@
 /**
- * Three.js сцена: 3D-поле (диорама), небо, свет и камера.
+ * Three.js сцена: поле внутри цельного ландшафта, небо, свет и камера.
  *
  * Небо — равнопромежуточная панорама 2:1 из assets/sky/day.png. Её нужно загрузить
  * через loadSky до первого боя: пока картинки нет, фон остаётся плоским цветом.
  *
- * Камера по умолчанию смотрит сверху под наклоном 55°.
- * Управление: перетаскивание мышью (пан), колесо (зум), WASD или стрелки (пан).
- * С зажатым Ctrl перетаскивание вращает камеру: по горизонтали вокруг вертикальной оси без ограничений,
- * по вертикали меняет наклон от почти горизонтального взгляда до почти сверху.
+ * Камера по умолчанию смотрит под наклоном 28° с горизонтом.
+ * Управление: левый клик выбирает клетку, средняя кнопка вращает камеру,
+ * правая перетаскивает её по полю, колесо меняет зум, WASD или стрелки тоже двигают камеру.
+ * Вращение: по горизонтали вокруг вертикальной оси без ограничений,
+ * по вертикали наклон от почти горизонтального взгляда до почти сверху.
+ * Ctrl в управлении не участвует.
  */
 
 import * as THREE from '../vendor/three.module.js';
-import { MAX_HEIGHT, MAX_WIDTH } from '../core/preset.js';
-import { planDecor, createShrubs } from './decor.js';
+import { t } from '../i18n/index.js';
+import { planDecor, createShrubs, createLandscapeDecor } from './decor.js';
+import { createTerrain } from './terrain.js';
+import { createGrass } from './grass.js';
+import { getGraphicsSettings, subscribeGraphics } from './graphicsSettings.js';
+import { stageScale } from './stage.js';
+import { getBattleSettings, setBattleGridVisible } from './battleSettings.js';
 
-const FOV = 35;
+/** Вертикальный угол шире удвоенного наклона: горизонт входит в начальный кадр. */
+const FOV = 65;
 /** Угол над плоскостью поля, под которым камера смотрит при старте. */
-const DEFAULT_ELEVATION = THREE.MathUtils.degToRad(55);
+const DEFAULT_ELEVATION = THREE.MathUtils.degToRad(28);
 /** Пределы наклона: почти горизонт и почти вертикаль (ровно 90° даёт вырождение lookAt). */
 const MIN_ELEVATION = THREE.MathUtils.degToRad(1);
 const MAX_ELEVATION = THREE.MathUtils.degToRad(89);
-/** Радиан поворота на один пиксель перетаскивания с Ctrl. */
+/** Радиан поворота на один пиксель перетаскивания средней кнопкой. */
 const ROTATE_RAD_PER_PX = 0.006;
+/** Дальше этого сдвига левая кнопка уже не клик и клетку не выбирает. */
+const CLICK_SLOP_PX = 5;
 /**
  * Нижняя граница sin(наклона) при пересчёте вертикального пана в мировые единицы.
  * Почти у горизонта без неё один пиксель уводил бы цель на десятки клеток.
@@ -30,12 +40,10 @@ const PAN_MIN_SIN = 0.25;
 const MIN_DISTANCE = 4;
 const MAX_DISTANCE = 45;
 const KEY_PAN_SPEED = 0.9;
-/** Наибольший размер клетки в пикселях текстуры земли. Меньше, если поле не помещается в лимит видеокарты. */
-const TILE_PX = 128;
 /** Панорама неба относительно index.html. Дневной скайбокс Kenney, 4096×2048. */
 const SKY_URL = 'assets/sky/day.png';
 /** Запасной цвет фона, если панорама ещё не загружена. */
-const SKY_FALLBACK = 0x8fc9ec;
+const SKY_FALLBACK = 0xb9cbd5;
 
 /** @type {Promise<HTMLImageElement> | null} */
 let skyLoading = null;
@@ -48,18 +56,18 @@ let skyImage = null;
  * @returns {Promise<void>}
  */
 export function loadSky(onProgress) {
-	if (onProgress) onProgress({ done: 0, total: 1, label: 'небо' });
+	if (onProgress) onProgress({ done: 0, total: 1, label: t('load.sky') });
 	if (!skyLoading) {
 		skyLoading = new Promise((resolve, reject) => {
 			const image = new Image();
 			image.onload = () => resolve(image);
-			image.onerror = () => reject(new Error(`Не удалось загрузить небо: ${SKY_URL}`));
+			image.onerror = () => reject(new Error(t('error.sky', { url: SKY_URL })));
 			image.src = SKY_URL;
 		});
 	}
 	return skyLoading.then((image) => {
 		skyImage = image;
-		if (onProgress) onProgress({ done: 1, total: 1, label: 'небо' });
+		if (onProgress) onProgress({ done: 1, total: 1, label: t('load.sky') });
 	});
 }
 
@@ -67,24 +75,31 @@ export function loadSky(onProgress) {
  * @typedef {object} SceneView
  * @property {THREE.Scene} scene
  * @property {THREE.PerspectiveCamera} camera
+ * @property {(texture: THREE.Texture | null) => void} setDirtTexture Shared cell staining for grass.
  * @property {(dtSeconds: number) => void} update Двигает камеру и рисует кадр.
  * @property {() => void} resetView Возвращает камеру к исходному виду: центр поля, наклон по умолчанию, без поворота, зум по размеру поля.
+ * @property {() => boolean} toggleGrid Переключает сетку и возвращает её новое состояние.
+ * @property {boolean} gridVisible Текущее состояние сетки.
  * @property {() => void} dispose
+ * @property {{x: number, y: number} | null} selectedCell Клетка последнего левого клика. null, пока клик не попал в поле.
+ * @property {{x: number, y: number} | null} hoveredCell Клетка под курсором, пересчитывается и при движении камеры.
  */
 
 /**
  * @param {HTMLElement} container
  * @param {{width: number, height: number}} field Размер поля в клетках.
+ * @param {{seed?: number}} [options]
  * @returns {SceneView}
  */
-export function createScene(container, field) {
+export function createScene(container, field, { seed = 0 } = {}) {
 	const renderer = new THREE.WebGLRenderer({ antialias: true });
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 	renderer.domElement.className = 'battle-canvas';
 	container.appendChild(renderer.domElement);
 
 	const scene = new THREE.Scene();
-	const sky = createSky();
+	const haze = new THREE.Color(0xb9cbd5);
+	const sky = createSky(haze);
 	scene.background = sky ?? new THREE.Color(SKY_FALLBACK);
 
 	scene.add(new THREE.AmbientLight(0xffffff, 0.75));
@@ -92,15 +107,35 @@ export function createScene(container, field) {
 	sun.position.set(-8, 20, 10);
 	scene.add(sun);
 
-	scene.add(createBase(field));
-	scene.add(createGround(field, renderer.capabilities.maxTextureSize));
+	let terrain = null;
+	let landscape = null;
+	let worldReach = 0;
+	let gridVisible = getBattleSettings().showGrid;
 	const shrubs = createShrubs(planDecor(field));
 	scene.add(shrubs.mesh);
+	let grass = null;
+	let dirtTexture = null;
+	const syncGrass = () => {
+		if (!terrain) return;
+		const { showGrass, grassDistance, grassDensity } = getGraphicsSettings();
+		if (showGrass) {
+			if (grass) { grass.setDrawDistance(grassDistance); grass.setDensity(grassDensity); return; }
+			grass = createGrass(field, seed, { reach: worldReach, heightAt: terrain.heightAt, drawDistance: grassDistance, density: grassDensity });
+			grass.setDirtTexture(dirtTexture);
+			grass.update(0, camera);
+			scene.add(grass.mesh);
+		} else if (grass) {
+			scene.remove(grass.mesh);
+			grass.dispose();
+			grass = null;
+		}
+	};
+	const unsubscribeGraphics = subscribeGraphics(syncGrass);
 
 	// Дальняя плоскость растёт с полем: на стресс-тесте 2000×1000 обычные 300 клеток обрезали бы всю сцену.
 	const span = Math.hypot(field.width, field.height);
 	const far = Math.max(400, span * 6);
-	const near = Math.max(0.1, far / 8000);
+	const near = 0.1;
 	const camera = new THREE.PerspectiveCamera(FOV, 1, near, far);
 	const homeTarget = new THREE.Vector3(field.width / 2, 0, field.height / 2);
 	const target = homeTarget.clone();
@@ -119,12 +154,45 @@ export function createScene(container, field) {
 		distance = THREE.MathUtils.clamp(distance, MIN_DISTANCE, maxDistance);
 	};
 
-	/** Дистанция, при которой всё поле помещается в кадр с учётом пропорций окна. */
+	/** Fit the projected field corners AND sprite tops at the default viewing angle. */
 	const fitDistance = () => {
 		const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-		const needWidth = (field.width / 2 + 1.5) / (tanHalf * camera.aspect);
-		const needHeight = (field.height / 2 + 1.5) / tanHalf;
-		return Math.max(needWidth, needHeight);
+		const sin = Math.sin(DEFAULT_ELEVATION), cos = Math.cos(DEFAULT_ELEVATION);
+		let fit = MIN_DISTANCE;
+		for (const x of [-field.width / 2 - 1, field.width / 2 + 1]) {
+			for (const z of [-field.height / 2 - 1, field.height / 2 + 1]) {
+				for (const y of [0, 4]) {
+					const towardCamera = y * sin + z * cos;
+					fit = Math.max(fit, towardCamera + Math.abs(x) / (tanHalf * camera.aspect),
+						towardCamera + Math.abs(y * cos - z * sin) / tanHalf);
+				}
+			}
+		}
+		return fit * 1.12;
+	};
+
+	// Cover even the widest permitted orbit; the outer edge is fully fogged before clipping.
+	const configureLandscape = () => {
+		const fogNear = maxDistance + span * 0.5;
+		const fogFar = fogNear + Math.max(100, span * 1.5);
+		scene.fog = new THREE.Fog(haze, fogNear, fogFar);
+		const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+		const cone = Math.sqrt(1 + tanHalf ** 2 * (1 + camera.aspect ** 2));
+		const reach = maxDistance + fogFar * Math.max(2, cone * 1.2);
+		camera.far = (reach + span) * 4;
+		camera.updateProjectionMatrix();
+		if (terrain && reach <= worldReach) return;
+		if (terrain) {
+			scene.remove(terrain.group, landscape.group);
+			if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = null; }
+			terrain.dispose(); landscape.dispose();
+		}
+		worldReach = reach;
+		terrain = createTerrain(field, { seed, reach });
+		landscape = createLandscapeDecor(field, terrain, seed);
+		terrain.setGridVisible(gridVisible);
+		scene.add(terrain.group, landscape.group);
+		syncGrass();
 	};
 
 	const placeCamera = () => {
@@ -134,6 +202,7 @@ export function createScene(container, field) {
 			target.y + distance * Math.sin(elevation),
 			target.z + horizontal * Math.cos(yaw),
 		);
+		camera.position.y = Math.max(camera.position.y, (terrain?.heightAt(camera.position.x, camera.position.z) ?? 0) + 1);
 		camera.lookAt(target);
 	};
 
@@ -155,11 +224,24 @@ export function createScene(container, field) {
 
 	const pressed = new Set();
 	const dom = renderer.domElement;
-	let dragging = false;
-	/** Режим фиксируется на нажатии: отпустили Ctrl посреди жеста, жест не меняется. */
-	let dragRotates = false;
+	/** @type {'pan' | 'rotate' | null} */
+	let gesture = null;
+	let gesturePointerId = 0;
 	let lastX = 0;
 	let lastY = 0;
+	/** Нажатие левой кнопки. Клетка выбирается на отпускании, если указатель почти не сдвинулся. */
+	/** @type {{pointerId: number, x: number, y: number} | null} */
+	let press = null;
+	/** Выделенная клетка. Подсветки нет: это только состояние выбора. */
+	/** @type {{x: number, y: number} | null} */
+	let selectedCell = null;
+	/** @type {{x: number, y: number} | null} */
+	let hoverPointer = null;
+
+	const raycaster = new THREE.Raycaster();
+	const pointerNdc = new THREE.Vector2();
+	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+	const groundHit = new THREE.Vector3();
 
 	/** Размер одного пикселя экрана в мировых единицах у цели. */
 	const worldPerPixel = () => {
@@ -167,20 +249,53 @@ export function createScene(container, field) {
 		return (2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / viewHeight;
 	};
 
+	/**
+	 * Клетка поля под указателем. null, если луч не попал в поле.
+	 * @param {number} clientX
+	 * @param {number} clientY
+	 * @returns {{x: number, y: number} | null}
+	 */
+	const cellAt = (clientX, clientY) => {
+		const rect = dom.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return null;
+		if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null;
+		pointerNdc.set(
+			((clientX - rect.left) / rect.width) * 2 - 1,
+			-((clientY - rect.top) / rect.height) * 2 + 1,
+		);
+		camera.updateMatrixWorld();
+		raycaster.setFromCamera(pointerNdc, camera);
+		if (!raycaster.ray.intersectPlane(groundPlane, groundHit)) return null;
+		const x = Math.floor(groundHit.x);
+		const y = Math.floor(groundHit.z);
+		if (x < 0 || y < 0 || x >= field.width || y >= field.height) return null;
+		return { x, y };
+	};
+
 	const onPointerDown = (event) => {
-		dragging = true;
-		dragRotates = event.ctrlKey;
+		if (event.button === 0) {
+			press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+			if (gesture === null) dom.setPointerCapture(event.pointerId);
+			return;
+		}
+		// 1 — средняя, вращение. 2 — правая, перенос. Ctrl на жест не влияет.
+		if (event.button !== 1 && event.button !== 2) return;
+		if (gesture !== null) return;
+		gesture = event.button === 1 ? 'rotate' : 'pan';
+		gesturePointerId = event.pointerId;
 		lastX = event.clientX;
 		lastY = event.clientY;
 		dom.setPointerCapture(event.pointerId);
 	};
 	const onPointerMove = (event) => {
-		if (!dragging) return;
-		const dx = event.clientX - lastX;
-		const dy = event.clientY - lastY;
+		hoverPointer = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY };
+		if (gesture === null || event.pointerId !== gesturePointerId) return;
+		const pointerScale = stageScale();
+		const dx = (event.clientX - lastX) / pointerScale;
+		const dy = (event.clientY - lastY) / pointerScale;
 		lastX = event.clientX;
 		lastY = event.clientY;
-		if (dragRotates) {
+		if (gesture === 'rotate') {
 			// Горизонталь крутит вокруг вертикальной оси без предела, вертикаль меняет наклон в заданных пределах.
 			yaw -= dx * ROTATE_RAD_PER_PX;
 			elevation = THREE.MathUtils.clamp(
@@ -194,15 +309,39 @@ export function createScene(container, field) {
 		panView(-dx * scale, (dy * scale) / Math.max(Math.sin(elevation), PAN_MIN_SIN));
 	};
 	const onPointerUp = (event) => {
-		dragging = false;
+		if (event.button === 0 && press && event.pointerId === press.pointerId) {
+			const dx = event.clientX - press.x;
+			const dy = event.clientY - press.y;
+			press = null;
+			if (gesture === null && dom.hasPointerCapture(event.pointerId)) {
+				dom.releasePointerCapture(event.pointerId);
+			}
+			if (dx * dx + dy * dy <= CLICK_SLOP_PX * CLICK_SLOP_PX) {
+				const cell = cellAt(event.clientX, event.clientY);
+				selectedCell = cell;
+				dom.dispatchEvent(new CustomEvent('battle-cell-select', { bubbles: true, detail: cell }));
+			}
+		}
+		if (gesture === null || event.pointerId !== gesturePointerId) return;
+		const gestureButton = gesture === 'rotate' ? 1 : 2;
+		if (event.button !== gestureButton) return;
+		gesture = null;
 		if (dom.hasPointerCapture(event.pointerId)) dom.releasePointerCapture(event.pointerId);
 	};
+	const onPointerCancel = (event) => {
+		hoverPointer = null;
+		if (press && event.pointerId === press.pointerId) press = null;
+		if (gesture !== null && event.pointerId === gesturePointerId) gesture = null;
+		if (dom.hasPointerCapture(event.pointerId)) dom.releasePointerCapture(event.pointerId);
+	};
+	const clearHover = () => { hoverPointer = null; };
 	const onWheel = (event) => {
 		event.preventDefault();
 		distance *= Math.exp(event.deltaY * 0.001);
 		clampDistance();
 	};
 	const onKeyDown = (event) => {
+		if (event.code === 'ControlLeft' || event.code === 'ControlRight') return;
 		pressed.add(event.code);
 	};
 	const onKeyUp = (event) => {
@@ -212,7 +351,9 @@ export function createScene(container, field) {
 	dom.addEventListener('pointerdown', onPointerDown);
 	dom.addEventListener('pointermove', onPointerMove);
 	dom.addEventListener('pointerup', onPointerUp);
-	dom.addEventListener('pointercancel', onPointerUp);
+	dom.addEventListener('pointercancel', onPointerCancel);
+	dom.addEventListener('pointerleave', clearHover);
+	window.addEventListener('blur', clearHover);
 	dom.addEventListener('wheel', onWheel, { passive: false });
 	window.addEventListener('keydown', onKeyDown);
 	window.addEventListener('keyup', onKeyUp);
@@ -231,7 +372,11 @@ export function createScene(container, field) {
 			const fit = fitDistance();
 			maxDistance = Math.max(MAX_DISTANCE, fit * 2.5);
 			distance = fit;
+		} else {
+			maxDistance = Math.max(MAX_DISTANCE, fitDistance() * 2.5);
+			clampDistance();
 		}
+		configureLandscape();
 	};
 	const observer = new ResizeObserver(resize);
 	observer.observe(container);
@@ -254,6 +399,7 @@ export function createScene(container, field) {
 			panView(dx * speed, -dz * speed);
 		}
 		placeCamera();
+		grass?.update(dtSeconds, camera);
 		renderer.render(scene, camera);
 	};
 
@@ -270,11 +416,17 @@ export function createScene(container, field) {
 		dom.removeEventListener('pointerdown', onPointerDown);
 		dom.removeEventListener('pointermove', onPointerMove);
 		dom.removeEventListener('pointerup', onPointerUp);
-		dom.removeEventListener('pointercancel', onPointerUp);
+		dom.removeEventListener('pointercancel', onPointerCancel);
+		dom.removeEventListener('pointerleave', clearHover);
+		window.removeEventListener('blur', clearHover);
 		dom.removeEventListener('wheel', onWheel);
 		window.removeEventListener('keydown', onKeyDown);
 		window.removeEventListener('keyup', onKeyUp);
 		shrubs.dispose();
+		unsubscribeGraphics();
+		grass?.dispose();
+		terrain.dispose();
+		landscape.dispose();
 		sky?.dispose();
 		renderer.dispose();
 		// Освобождаем WebGL-контекст: при возврате в меню бои пересоздаются, а браузер ограничивает их число.
@@ -282,7 +434,27 @@ export function createScene(container, field) {
 		dom.remove();
 	};
 
-	return { scene, camera, update, resetView, dispose };
+	return {
+		scene,
+		camera,
+		setDirtTexture(texture) { dirtTexture = texture; grass?.setDirtTexture(texture); },
+		update,
+		resetView,
+		get gridVisible() { return gridVisible; },
+		toggleGrid() {
+			gridVisible = !gridVisible;
+			terrain.setGridVisible(gridVisible);
+			setBattleGridVisible(gridVisible);
+			return gridVisible;
+		},
+		dispose,
+		get hoveredCell() {
+			return hoverPointer && gesture === null ? cellAt(hoverPointer.x, hoverPointer.y) : null;
+		},
+		get selectedCell() {
+			return selectedCell ? { x: selectedCell.x, y: selectedCell.y } : null;
+		},
+	};
 }
 
 /**
@@ -290,9 +462,21 @@ export function createScene(container, field) {
  * поэтому небо не зависит от дальней плоскости камеры.
  * @returns {THREE.Texture | null}
  */
-function createSky() {
+function createSky(haze) {
 	if (!skyImage) return null;
-	const texture = new THREE.Texture(skyImage);
+	const canvas = document.createElement('canvas');
+	canvas.width = skyImage.naturalWidth;
+	canvas.height = skyImage.naturalHeight;
+	const ctx = canvas.getContext('2d');
+	ctx.drawImage(skyImage, 0, 0);
+	// Merge every azimuth of the sky horizon into the same atmospheric color as the terrain.
+	const rgb = haze.getStyle();
+	const gradient = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height * 0.5);
+	gradient.addColorStop(0, 'rgba(185, 203, 213, 0)');
+	gradient.addColorStop(1, rgb);
+	ctx.fillStyle = gradient;
+	ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
+	const texture = new THREE.CanvasTexture(canvas);
 	texture.colorSpace = THREE.SRGBColorSpace;
 	texture.mapping = THREE.EquirectangularReflectionMapping;
 	// Шов панорамы смыкается: без повтора по горизонтали на стыке видна полоска.
@@ -302,79 +486,4 @@ function createSky() {
 	texture.generateMipmaps = false;
 	texture.needsUpdate = true;
 	return texture;
-}
-
-/**
- * Объёмное основание диорамы под полем.
- * @param {{width: number, height: number}} field
- * @returns {THREE.Mesh}
- */
-function createBase(field) {
-	const geometry = new THREE.BoxGeometry(field.width + 0.8, 0.6, field.height + 0.8);
-	const material = new THREE.MeshStandardMaterial({ color: 0x5a3d26, roughness: 0.9 });
-	const mesh = new THREE.Mesh(geometry, material);
-	// Верхняя грань основания на y = -0.02, чтобы не совпадать с поверхностью поля (z-fighting).
-	mesh.position.set(field.width / 2, -0.32, field.height / 2);
-	return mesh;
-}
-
-/**
- * Поверхность поля с сеткой клеток.
- * @param {{width: number, height: number}} field
- * @param {number} maxTextureSize Наибольший размер текстуры у видеокарты.
- * @returns {THREE.Mesh}
- */
-function createGround(field, maxTextureSize) {
-	const longest = Math.max(field.width, field.height, 1);
-	const huge = field.width * field.height > MAX_WIDTH * MAX_HEIGHT;
-	// На огромном поле текстура не больше 4096 по стороне: иначе холст не влезает в лимит видеокарты.
-	const textureCap = huge ? Math.min(maxTextureSize, 4096) : maxTextureSize;
-	const cellPx = Math.max(1, Math.min(TILE_PX, Math.floor(textureCap / longest)));
-	const canvas = document.createElement('canvas');
-	canvas.width = field.width * cellPx;
-	canvas.height = field.height * cellPx;
-	const ctx = canvas.getContext('2d');
-
-	if (huge) {
-		ctx.fillStyle = 'rgb(110, 164, 68)';
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		ctx.fillStyle = 'rgba(70, 120, 210, 0.12)';
-		ctx.fillRect(0, 0, (field.width / 2) * cellPx, canvas.height);
-		ctx.fillStyle = 'rgba(210, 70, 70, 0.12)';
-		const mid = Math.ceil(field.width / 2) * cellPx;
-		ctx.fillRect(mid, 0, canvas.width - mid, canvas.height);
-	} else {
-		for (let y = 0; y < field.height; y++) {
-			for (let x = 0; x < field.width; x++) {
-				const shade = (x * 37 + y * 91) % 23;
-				ctx.fillStyle = `rgb(${96 + shade}, ${152 + shade}, ${56 + Math.floor(shade / 2)})`;
-				ctx.fillRect(x * cellPx, y * cellPx, cellPx, cellPx);
-			}
-		}
-	}
-	ctx.strokeStyle = 'rgba(40, 80, 30, 0.35)';
-	ctx.lineWidth = 1;
-	for (let x = 0; x <= field.width; x++) {
-		ctx.beginPath();
-		ctx.moveTo(x * cellPx + 0.5, 0);
-		ctx.lineTo(x * cellPx + 0.5, canvas.height);
-		ctx.stroke();
-	}
-	for (let y = 0; y <= field.height; y++) {
-		ctx.beginPath();
-		ctx.moveTo(0, y * cellPx + 0.5);
-		ctx.lineTo(canvas.width, y * cellPx + 0.5);
-		ctx.stroke();
-	}
-
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
-	texture.anisotropy = 4;
-
-	const geometry = new THREE.PlaneGeometry(field.width, field.height);
-	const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 1 });
-	const mesh = new THREE.Mesh(geometry, material);
-	mesh.rotation.x = -Math.PI / 2;
-	mesh.position.set(field.width / 2, 0, field.height / 2);
-	return mesh;
 }

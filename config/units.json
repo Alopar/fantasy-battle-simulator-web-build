@@ -1,0 +1,200 @@
+{
+	"units": [
+		{
+			"id": "warrior",
+			"name": {
+				"ru": "Воин",
+				"en": "Warrior"
+			},
+			"description": {
+				"ru": "Боец ближнего боя с мечом.",
+				"en": "Melee fighter with a sword."
+			},
+			"body": "flesh",
+			"hp": 30,
+			"armor": 2,
+			"melee": ["sword"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "spearman",
+			"name": {
+				"ru": "Копейщик",
+				"en": "Spearman"
+			},
+			"description": {
+				"ru": "Боец ближнего боя с копьём. Здоровье и урон как у воина.",
+				"en": "Melee fighter with a spear. Health and damage match the warrior."
+			},
+			"body": "flesh",
+			"hp": 30,
+			"armor": 1,
+			"melee": ["spear"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "axeman",
+			"name": {
+				"ru": "Секирщик",
+				"en": "Axeman"
+			},
+			"description": {
+				"ru": "Боец ближнего боя с секирой. Здоровье и урон как у воина.",
+				"en": "Melee fighter with an axe. Health and damage match the warrior."
+			},
+			"body": "flesh",
+			"hp": 30,
+			"armor": 1,
+			"melee": ["axe"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "skeleton",
+			"name": {
+				"ru": "Скелет",
+				"en": "Skeleton"
+			},
+			"description": {
+				"ru": "Боец ближнего боя. Кости: удары роняют осколки, а не кровь.",
+				"en": "Melee fighter. Bone: hits shed chips instead of blood."
+			},
+			"body": "bone",
+			"hp": 18,
+			"armor": 0,
+			"melee": ["skeleton_blade"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "archer",
+			"name": {
+				"ru": "Лучник",
+				"en": "Archer"
+			},
+			"description": {
+				"ru": "Лук на дальнюю дистанцию и нож вплотную. Когда стрелы кончаются, идёт в ближний бой и показывается с мечом.",
+				"en": "A bow at range and a knife up close. When the arrows run out, he closes in and is shown with a sword."
+			},
+			"body": "flesh",
+			"hp": 14,
+			"armor": 0,
+			"melee": ["knife"],
+			"ranged": ["bow"],
+			"volume": 1,
+			"scale": 1,
+			"meleeSprites": true
+		},
+		{
+			"id": "skeleton_archer",
+			"name": {
+				"ru": "Скелет-лучник",
+				"en": "Skeleton archer"
+			},
+			"description": {
+				"ru": "Нож вплотную и лук на дистанции, как у лучника. Здоровье и тело как у скелета.",
+				"en": "A knife up close and a bow at range, like the archer. Health and body match the skeleton."
+			},
+			"body": "bone",
+			"hp": 18,
+			"armor": 0,
+			"melee": ["knife"],
+			"ranged": ["bow"],
+			"volume": 1,
+			"scale": 1,
+			"meleeSprites": true
+		},
+		{
+			"id": "giant",
+			"name": {
+				"ru": "Зомби-великан",
+				"en": "Giant zombie"
+			},
+			"description": {
+				"ru": "Великан: занимает клетку целиком. Медленный: один шаг за ход, и прошедший удар этот шаг отменяет. Толкающий: расталкивает обычных союзников, а в плотной толпе меняется с ними местами.",
+				"en": "Goliath: takes the whole cell. Slow: one step per turn, and a landed hit cancels that step. Pushing: pushes ordinary allies aside or swaps places with them in a dense crowd."
+			},
+			"body": "zombie",
+			"hp": 90,
+			"armor": 1,
+			"traits": [
+				"slow",
+				"pushing"
+			],
+			"melee": ["smash"],
+			"ranged": [],
+			"volume": 3,
+			"scale": 1.8
+		},
+		{
+			"id": "knight",
+			"name": {
+				"ru": "Рыцарь",
+				"en": "Knight"
+			},
+			"description": {
+				"ru": "Всадник. Ищет свободную лошадь своей стороны и садится на неё. В седле бьёт его оружие, а ходят ноги лошади.",
+				"en": "A rider. He looks for a free horse of his side and mounts it. In the saddle his weapon strikes, and the horse's legs move."
+			},
+			"body": "flesh",
+			"hp": 32,
+			"armor": 4,
+			"melee": ["knight_sword"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1,
+			"rider": true
+		},
+		{
+			"id": "horse",
+			"name": {
+				"ru": "Боевая лошадь",
+				"en": "Warhorse"
+			},
+			"description": {
+				"ru": "Ездовое животное, великан. Без всадника стоит и не атакует. Со всадником шагает каждый тик и бьёт его мечом.",
+				"en": "A mount, and a goliath. Without a rider it stands and does not attack. With a rider it steps every tick and strikes with his sword."
+			},
+			"body": "flesh",
+			"hp": 40,
+			"armor": 2,
+			"traits": [
+				"fast"
+			],
+			"melee": [],
+			"ranged": [],
+			"volume": 3,
+			"scale": 1.5,
+			"riderSprites": true,
+			"attackless": true,
+			"mount": true
+		},
+		{
+			"id": "wyrm",
+			"name": {
+				"ru": "Вирм",
+				"en": "Wyrm"
+			},
+			"description": {
+				"ru": "Гигант: занимает квадрат две на две клетки. Зубы и когти бьют соседей, дыхание травит три смежные клетки — своих и чужих.",
+				"en": "Giant: occupies a two-by-two square. Teeth and claws hit neighbours, and the breath poisons three adjacent cells, friend and foe alike."
+			},
+			"body": "flesh",
+			"hp": 160,
+			"armor": 3,
+			"melee": ["teeth", "claws"],
+			"ranged": [],
+			"special": ["breath"],
+			"traits": ["juggernaut", "pushing"],
+			"footprint": 2,
+			"volume": 3,
+			"scale": 3.6
+		}
+	]
+}

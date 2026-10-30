@@ -7,11 +7,13 @@
  * левая половина поля — атакующие (сторона 0), правая — защищающиеся (сторона 1).
  * Если ширина нечётная, средняя колонка нейтральная: туда ничего не ставится.
  *
- * В файлы и localStorage пресет уходит строкой: один символ на клетку, см. `code` в data/units.js.
+ * В файлы и localStorage пресет уходит строкой: один символ на клетку, см. code в config/presets.json.
  */
 
-import { footprintOf, PLAYER_UNIT_INDEXES, UNIT_TYPE_LIST } from '../data/units.js';
+import { presetCode } from '../data/presets.js';
+import { footprintOf, UNIT_TYPE_LIST } from '../data/units.js';
 import { TREE_DENSITY_DEFAULT, TREE_DENSITY_MAX } from '../data/trees.js';
+import { sideRole, t } from '../i18n/index.js';
 
 /** @typedef {import('./battle.js').BattleSetup} BattleSetup */
 
@@ -20,8 +22,6 @@ export const MAX_WIDTH = 200;
 export const MIN_HEIGHT = 6;
 export const MAX_HEIGHT = 100;
 export const MAX_NAME_LENGTH = 60;
-/** Роли сторон: сторона 0 стоит слева и атакует, сторона 1 справа и защищается. */
-export const SIDE_ROLES = ['Атакующие', 'Защищающиеся'];
 /** Значение пустой клетки. */
 export const CELL_EMPTY = 0;
 /** Символ пустой клетки в строковом виде пресета. */
@@ -45,10 +45,10 @@ const EMPTY_CHAR = '.';
  */
 export function sizeError(width, height) {
 	if (!Number.isInteger(width) || width < MIN_WIDTH || width > MAX_WIDTH) {
-		return `Ширина поля: целое число от ${MIN_WIDTH} до ${MAX_WIDTH}`;
+		return t('error.width', { min: MIN_WIDTH, max: MAX_WIDTH });
 	}
 	if (!Number.isInteger(height) || height < MIN_HEIGHT || height > MAX_HEIGHT) {
-		return `Высота поля: целое число от ${MIN_HEIGHT} до ${MAX_HEIGHT}`;
+		return t('error.height', { min: MIN_HEIGHT, max: MAX_HEIGHT });
 	}
 	return null;
 }
@@ -71,16 +71,23 @@ export function sideOfColumn(x, width) {
  */
 export function treeDensityError(density) {
 	if (!Number.isInteger(density) || density < 0 || density > TREE_DENSITY_MAX) {
-		return `Плотность деревьев: целое число от 0 до ${TREE_DENSITY_MAX} процентов`;
+		return t('error.trees', { max: TREE_DENSITY_MAX });
 	}
 	return null;
 }
 
 /**
  * Значения клеток для частей квадрата (гигант 2×2, титан 3×3). Якорь (левый верхний угол) хранит обычное
- * значение типа, остальные клетки квадрата — значение части: PART_BASE + индекс типа. Значения частей больше значений всех типов.
+ * значение типа, остальные клетки квадрата — значение части: partBase() + индекс типа. Значения частей больше значений всех типов.
+ * Считается после загрузки конфига: индекс зависит от длины списка типов.
+ * В длину входят и объекты. Убрать их или вставить новый тип в середину — части гигантов в старых пресетах съедут.
  */
-const PART_BASE = UNIT_TYPE_LIST.length + 1;
+function partBase() {
+	if (UNIT_TYPE_LIST.length === 0) {
+		throw new Error('Типы юнитов ещё не загружены');
+	}
+	return UNIT_TYPE_LIST.length + 1;
+}
 
 /**
  * @param {string} typeId
@@ -97,7 +104,7 @@ export function cellValueOfType(typeId) {
  * @returns {number} Значение клетки-части квадрата этого типа (гигант или титан).
  */
 export function partValueOfType(typeIndex) {
-	return PART_BASE + typeIndex;
+	return partBase() + typeIndex;
 }
 
 /**
@@ -105,7 +112,7 @@ export function partValueOfType(typeIndex) {
  * @returns {boolean} Клетка занята частью квадрата (гигант или титан), а не якорем.
  */
 export function isPartValue(value) {
-	return value >= PART_BASE;
+	return value >= partBase();
 }
 
 /**
@@ -114,7 +121,7 @@ export function isPartValue(value) {
  * @returns {number}
  */
 export function typeIndexOfValue(value) {
-	return isPartValue(value) ? value - PART_BASE : value - 1;
+	return isPartValue(value) ? value - partBase() : value - 1;
 }
 
 /**
@@ -158,7 +165,12 @@ export function presetSideCounts(preset) {
 export function presetBattleError(preset) {
 	const [left, right] = presetSideCounts(preset);
 	if (left === 0 || right === 0) {
-		return `Для боя нужны юниты на обеих сторонах: ${SIDE_ROLES[0]} ${left}, ${SIDE_ROLES[1]} ${right}`;
+		return t('error.bothSides', {
+			leftName: sideRole(0),
+			left,
+			rightName: sideRole(1),
+			right,
+		});
 	}
 	return null;
 }
@@ -194,8 +206,8 @@ export function presetToJson(preset) {
 		const value = preset.cells[i];
 		if (value === CELL_EMPTY) cells += EMPTY_CHAR;
 		// Часть квадрата пишется заглавной буквой кода типа: по ней при разборе видно, что клетка принадлежит гиганту или титану.
-		else if (isPartValue(value)) cells += UNIT_TYPE_LIST[typeIndexOfValue(value)].code.toUpperCase();
-		else cells += UNIT_TYPE_LIST[value - 1].code;
+		else if (isPartValue(value)) cells += presetCode(typeIndexOfValue(value)).toUpperCase();
+		else cells += presetCode(value - 1);
 	}
 	return {
 		id: preset.id,
@@ -225,18 +237,20 @@ export function presetFromJson(value) {
 	if (typeof density !== 'number' || treeDensityError(density) !== null) return null;
 
 	const result = createPreset({ id, name: name.slice(0, MAX_NAME_LENGTH), width, height, treeDensity: density });
+	// Archived types remain decodable even though they are no longer placement brushes.
+	const presetTypes = UNIT_TYPE_LIST.map((_, index) => index).filter((index) => !UNIT_TYPE_LIST[index].neutral);
 	for (let i = 0; i < cells.length; i++) {
 		const char = cells[i];
 		if (char === EMPTY_CHAR) continue;
 		// Нейтральные объекты (деревья) в пресетах не хранятся: их ставит генератор боя.
-		const index = PLAYER_UNIT_INDEXES.find((typeIndex) => UNIT_TYPE_LIST[typeIndex].code === char);
+		const index = presetTypes.find((typeIndex) => presetCode(typeIndex) === char);
 		if (index !== undefined) {
 			result.cells[i] = index + 1;
 			continue;
 		}
 		// Часть квадрата: заглавная буква кода типа с footprint больше 1 (гигант или титан).
-		const giant = PLAYER_UNIT_INDEXES.find(
-			(typeIndex) => footprintOf(UNIT_TYPE_LIST[typeIndex]) > 1 && UNIT_TYPE_LIST[typeIndex].code.toUpperCase() === char,
+		const giant = presetTypes.find(
+			(typeIndex) => footprintOf(UNIT_TYPE_LIST[typeIndex]) > 1 && presetCode(typeIndex).toUpperCase() === char,
 		);
 		if (giant === undefined) return null;
 		result.cells[i] = partValueOfType(giant);
@@ -360,7 +374,7 @@ export function clearNeutralColumn(cells, width, height) {
 export function createDefaultPreset(id) {
 	const width = 24;
 	const height = 14;
-	const preset = createPreset({ id, name: 'Стартовый', width, height });
+	const preset = createPreset({ id, name: t('preset.starter'), width, height });
 	const left = (x) => x;
 	const right = (x) => width - 1 - x;
 	const fill = (xs, y0, y1, value) => {

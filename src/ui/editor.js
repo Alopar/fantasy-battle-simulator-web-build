@@ -1,15 +1,15 @@
-/**
- * Редактор расстановки в стиле простого Paint: инструменты рисуют юнитов по клеткам.
- * Цвет заменён выбором типа юнита (палитра с иконками). Сторона клетки определяется
- * её положением: левая половина — атакующие, правая — защищающиеся.
- *
- * Правки откатываются (Ctrl+Z / Ctrl+Y). Логика рисования в core/paint.js, здесь только ввод и отрисовка.
- */
+/** Игровой экран расстановки: точка, прямоугольник, отдельный слой курсора. */
 
+import { presetColor } from '../data/presets.js';
 import { footprintOf, PLAYER_UNIT_INDEXES, UNIT_TYPE_LIST } from '../data/units.js';
 import { TREE_DENSITY_MAX } from '../data/trees.js';
-import { drawUnitIcon, FRAME_HEIGHT, FRAME_WIDTH } from './sprites.js';
+import { bindLocale, sideRole, t, unitName } from '../i18n/index.js';
+import { drawUnitIcon } from './sprites.js';
+import { createDeploymentIcons } from './deploymentIcons.js';
+import { deployUnits } from '../core/deployment.js';
+import { mountToolkit } from './toolkit/index.js';
 import { escapeHtml } from './format.js';
+import { stageScale } from './stage.js';
 import { SIDE_FILL, NEUTRAL_FILL } from './presetView.js';
 import {
 	CELL_EMPTY,
@@ -19,39 +19,20 @@ import {
 	MAX_WIDTH,
 	MIN_HEIGHT,
 	MIN_WIDTH,
-	SIDE_ROLES,
 	settleGiants,
 	sideOfColumn,
 	sizeError,
-	stampGiant,
 	treeDensityError,
 	typeIndexOfValue,
 } from '../core/preset.js';
-import {
-	brushBounds,
-	fillRect,
-	floodFill,
-	paintBrush,
-	paintLine,
-	resizeCells,
-	sameCells,
-} from '../core/paint.js';
+import { resizeCells, sameCells } from '../core/paint.js';
 
 /**
  * @typedef {import('../core/preset.js').Preset} Preset
  * @typedef {{width: number, height: number, cells: Uint8Array}} Snapshot
  */
 
-const TOOLS = [
-	{ id: 'brush', label: 'Карандаш', key: 'KeyB', hint: 'Клик или протяжка. Ставит выбранный юнит.' },
-	{ id: 'eraser', label: 'Ластик', key: 'KeyE', hint: 'Клик или протяжка. Стирает юнитов.' },
-	{ id: 'line', label: 'Линия', key: 'KeyL', hint: 'Протяните мышью прямую линию выбранным юнитом.' },
-	{ id: 'rect', label: 'Прямоугольник', key: 'KeyR', hint: 'Протяните мышью, чтобы залить прямоугольник выбранным юнитом.' },
-	{ id: 'fill', label: 'Заливка', key: 'KeyG', hint: 'Заменяет соседние клетки той же стороны с таким же содержимым.' },
-	{ id: 'picker', label: 'Пипетка', key: 'KeyI', hint: 'Клик по юниту выбирает его в палитре.' },
-];
-const SIZED_TOOLS = new Set(['brush', 'eraser', 'line']);
-const BRUSH_SIZES = [1, 2, 3];
+const TOOLS = [{ id: 'brush', key: 'KeyB', icon: '◇' }, { id: 'rect', key: 'KeyR', icon: '▧' }];
 /** Размеры клетки в пикселях для масштабирования. Ниже 12 юниты рисуются точками. */
 const ZOOM_STEPS = [4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48];
 /** Сколько пикселей прокрутки колеса дают один шаг масштаба. Трекпад шлёт много мелких дельт, они копятся. */
@@ -60,7 +41,7 @@ const WHEEL_STEP_PX = 100;
 const VIEW_MARGIN = 48;
 const ICON_MIN_CELL = 12;
 const MAX_HISTORY = 100;
-const ICON_RATIO = FRAME_WIDTH / FRAME_HEIGHT;
+
 
 /**
  * @param {string} value
@@ -91,12 +72,11 @@ export function createEditor(container, options) {
 	const saved = { name, width, height, treeDensity, cells: cells.slice() };
 
 	let tool = 'brush';
-	let brushSize = 1;
-	let unitIndex = 0;
+	let unitIndex = PLAYER_UNIT_INDEXES[0] ?? -1;
 	let zoomIndex = 0;
 	/** @type {{x: number, y: number} | null} */
 	let hover = null;
-	/** @type {{pointerId: number, before: Snapshot, start: {x: number, y: number}, last: {x: number, y: number}, end: {x: number, y: number}} | null} */
+	/** @type {{pointerId: number, before: Snapshot, remove: boolean, start: {x: number, y: number}, last: {x: number, y: number}, end: {x: number, y: number}} | null} */
 	let drag = null;
 	/** @type {Snapshot[]} */
 	let undoStack = [];
@@ -111,79 +91,59 @@ export function createEditor(container, options) {
 	let pan = null;
 	let drawFrame = 0;
 	let lastCounts = '';
+	let fieldDirty = true;
+	let counts = [0, 0];
+	const icons = createDeploymentIcons();
 
 	const root = document.createElement('section');
-	root.className = 'editor';
+	root.className = 'editor deployment-ui k-toolkit';
 	root.innerHTML = `
-		<header class="editor-top">
-			<button type="button" class="btn" data-action="back">← Назад</button>
-			<label class="editor-field editor-name">Название
-				<input name="name" type="text" maxlength="${MAX_NAME_LENGTH}" value="${escapeHtml(name)}" />
-			</label>
-			<label class="editor-field">Ширина
-				<input name="width" type="number" min="${MIN_WIDTH}" max="${MAX_WIDTH}" step="1" value="${width}" />
-			</label>
-			<label class="editor-field">Высота
-				<input name="height" type="number" min="${MIN_HEIGHT}" max="${MAX_HEIGHT}" step="1" value="${height}" />
-			</label>
-			<label class="editor-field" title="Процент клеток, где перед боем появится дерево">Деревья, %
-				<input name="trees" type="number" min="0" max="${TREE_DENSITY_MAX}" step="1" value="${treeDensity}" />
-			</label>
-			<div class="zoom-group">
-				<button type="button" class="btn small" data-action="zoom-out" title="Уменьшить (-)">−</button>
-				<span class="zoom-value"></span>
-				<button type="button" class="btn small" data-action="zoom-in" title="Увеличить (+)">+</button>
-				<button type="button" class="btn small" data-action="zoom-fit">По размеру</button>
+		<header class="deployment-header">
+			<button type="button" class="k-btn" data-k-variant="none" data-action="back" data-i18n="editor.back"></button>
+			<div class="deployment-heading"><span class="deployment-eyebrow" data-i18n="editor.title"></span>
+				<label class="editor-field editor-name"><span class="sr-only" data-i18n="editor.name"></span><span class="k-field-box"><input class="k-field-input" name="name" type="text" maxlength="${MAX_NAME_LENGTH}" value="${escapeHtml(name)}" /></span></label>
 			</div>
-			<button type="button" class="btn primary" data-action="save">Сохранить</button>
+			<button type="button" class="k-btn deployment-primary" data-k-variant="border-016" data-action="save" data-i18n="editor.save"></button>
 		</header>
 		<div class="editor-body">
 			<aside class="editor-side">
-				<div class="editor-group">
-					<h4>Инструмент</h4>
-					<div class="tool-grid">
-						${TOOLS.map((item) => `<button type="button" class="btn tool" data-tool="${item.id}" title="${item.hint}">${item.label}<kbd>${item.key.slice(3)}</kbd></button>`).join('')}
-					</div>
-					<div class="brush-sizes">
-						<span>Размер</span>
-						${BRUSH_SIZES.map((size) => `<button type="button" class="btn small" data-size="${size}">${size}×${size}</button>`).join('')}
-					</div>
-					<p class="tool-hint"></p>
-				</div>
-				<div class="editor-group palette-group">
-					<h4>Юниты</h4>
-					<ul class="palette">
-						${PLAYER_UNIT_INDEXES.map((index) => `
-						<li><button type="button" class="palette-item" data-unit="${index}">
-							<canvas class="palette-icon" width="48" height="48"></canvas>
-							<span>${UNIT_TYPE_LIST[index].name}</span>
-						</button></li>`).join('')}
-					</ul>
-				</div>
-				<div class="editor-group">
-					<h4>Правка</h4>
-					<div class="edit-actions">
-						<button type="button" class="btn small" data-action="undo" title="Отменить (Ctrl+Z)">Отменить</button>
-						<button type="button" class="btn small" data-action="redo" title="Вернуть (Ctrl+Y)">Вернуть</button>
-					</div>
-					<button type="button" class="btn small danger" data-action="clear">Очистить поле</button>
-				</div>
+				<div class="deployment-section-title"><span data-i18n="editor.units"></span><span class="deployment-sigil" aria-hidden="true">◇</span></div>
+				<label class="k-field-box unit-search"><input class="k-field-input" type="search" data-i18n-placeholder="editor.search" data-i18n-aria-label="editor.search" /></label>
+				<ul class="palette">
+					${PLAYER_UNIT_INDEXES.map((index) => `<li><button type="button" class="palette-item" data-unit="${index}" data-i18n-title="unit.${UNIT_TYPE_LIST[index].id}.description"><canvas class="palette-icon" width="64" height="64"></canvas><span class="palette-caption"><span data-i18n="unit.${UNIT_TYPE_LIST[index].id}"></span><small>${footprintOf(UNIT_TYPE_LIST[index])} × ${footprintOf(UNIT_TYPE_LIST[index])}</small></span><span class="palette-marker" aria-hidden="true">◇</span></button></li>`).join('')}
+				</ul>
+				<p class="palette-empty" data-i18n="editor.noUnits" hidden></p>
+				<div class="selected-unit"><canvas width="90" height="90"></canvas><span class="selected-unit-name"></span></div>
 			</aside>
-			<div class="editor-stage">
-				<canvas class="editor-canvas"></canvas>
-			</div>
+			<main class="deployment-workspace">
+				<div class="deployment-toolbar">
+					<div class="tool-grid">${TOOLS.map((item) => `<button type="button" class="k-btn tool" data-k-variant="none" data-tool="${item.id}" data-i18n-title="editor.tool.${item.id}Hint"><span aria-hidden="true">${item.icon}</span><span data-i18n="editor.tool.${item.id}"></span><kbd>${item.key.slice(3)}</kbd></button>`).join('')}</div>
+					<div class="edit-actions"><button type="button" class="k-btn" data-k-variant="none" data-action="undo" data-i18n-title="editor.undoTitle" data-i18n-aria-label="editor.undo">↶</button><button type="button" class="k-btn" data-k-variant="none" data-action="redo" data-i18n-title="editor.redoTitle" data-i18n-aria-label="editor.redo">↷</button></div>
+					<div class="zoom-group"><button type="button" class="k-btn" data-k-variant="none" data-action="zoom-out" data-i18n-title="editor.zoomOut">−</button><span class="zoom-value"></span><button type="button" class="k-btn" data-k-variant="none" data-action="zoom-in" data-i18n-title="editor.zoomIn">+</button><button type="button" class="k-btn" data-k-variant="none" data-action="zoom-fit" data-i18n="editor.zoomFit"></button></div>
+				</div>
+				<div class="deployment-armies"><span class="army-left"><span data-i18n="side.0"></span><b class="count-left"></b></span><span class="deployment-versus">◆</span><span class="army-right"><b class="count-right"></b><span data-i18n="side.1"></span></span></div>
+				<div class="editor-stage"><canvas class="editor-field-canvas" aria-hidden="true"></canvas><canvas class="editor-canvas" data-i18n-aria-label="editor.title"></canvas></div>
+				<div class="deployment-controls-hint" data-i18n="editor.controls"></div>
+			</main>
+			<aside class="deployment-inspector">
+				<div class="deployment-section-title" data-i18n="editor.battlefield"></div>
+				<div class="deployment-dimensions"><label class="editor-field"><span data-i18n="editor.width"></span><span class="k-field-box"><input class="k-field-input" name="width" type="number" min="${MIN_WIDTH}" max="${MAX_WIDTH}" step="1" value="${width}" /></span></label><span aria-hidden="true">×</span><label class="editor-field"><span data-i18n="editor.height"></span><span class="k-field-box"><input class="k-field-input" name="height" type="number" min="${MIN_HEIGHT}" max="${MAX_HEIGHT}" step="1" value="${height}" /></span></label></div>
+				<label class="editor-field" data-i18n-title="editor.treesTitle"><span data-i18n="editor.trees"></span><span class="k-field-box"><input class="k-field-input" name="trees" type="number" min="0" max="${TREE_DENSITY_MAX}" step="1" value="${treeDensity}" /></span></label>
+				<div class="deployment-inspector-note"><span class="deployment-sigil" aria-hidden="true">◇</span><p data-i18n="editor.sidesHint"></p></div>
+				<div class="deployment-section-title" data-i18n="editor.placement"></div><p class="tool-hint"></p>
+				<button type="button" class="k-btn deployment-clear" data-k-variant="none" data-action="clear" data-i18n="editor.clear"></button>
+			</aside>
 		</div>
-		<footer class="editor-status">
-			<span class="legend legend-left"><i></i>${SIDE_ROLES[0]}, левая часть <b class="count-left"></b></span>
-			<span class="legend legend-right"><i></i>${SIDE_ROLES[1]}, правая часть <b class="count-right"></b></span>
-			<span class="cursor-info"></span>
-			<span class="status-message" role="status"></span>
-		</footer>`;
+		<footer class="editor-status"><span class="cursor-info"></span><span class="status-message" role="status"></span></footer>`;
 	container.appendChild(root);
+	const toolkit = mountToolkit(root);
 
 	const canvas = root.querySelector('.editor-canvas');
 	const stage = root.querySelector('.editor-stage');
 	const ctx = canvas.getContext('2d');
+	const fieldCanvas = root.querySelector('.editor-field-canvas');
+	const fieldCtx = fieldCanvas.getContext('2d');
+	const searchInput = root.querySelector('.unit-search input');
 	const nameInput = root.querySelector('input[name="name"]');
 	const widthInput = root.querySelector('input[name="width"]');
 	const heightInput = root.querySelector('input[name="height"]');
@@ -197,13 +157,20 @@ export function createEditor(container, options) {
 
 	root.querySelectorAll('.palette-item').forEach((item) => {
 		const iconCanvas = item.querySelector('.palette-icon');
-		drawUnitIcon(iconCanvas.getContext('2d'), Number(item.dataset.unit), 0, 0, 48, 48);
+		drawUnitIcon(iconCanvas.getContext('2d'), Number(item.dataset.unit), 0, 0, 64, 64);
 	});
 
 	// --- История правок -------------------------------------------------------------
 
 	/** @returns {Snapshot} */
 	const snapshot = () => ({ width, height, cells: cells.slice() });
+	const cancelDrag = () => {
+		if (!drag) return;
+		const { pointerId } = drag;
+		drag = null;
+		if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+		scheduleDraw();
+	};
 
 	/** @param {Snapshot} before */
 	const sameAsLive = (before) => before.width === width && before.height === height && sameCells(before.cells, cells);
@@ -220,7 +187,7 @@ export function createEditor(container, options) {
 	 * @param {Snapshot} before
 	 */
 	const commit = (before) => {
-		if (!sameAsLive(before)) pushUndo(before);
+		if (!sameAsLive(before)) { pushUndo(before); fieldDirty = true; }
 	};
 
 	/** @param {Snapshot} state */
@@ -228,11 +195,13 @@ export function createEditor(container, options) {
 		width = state.width;
 		height = state.height;
 		cells = state.cells;
+		fieldDirty = true;
 		syncSizeInputs();
 		scheduleDraw();
 	};
 
 	const undo = () => {
+		cancelDrag();
 		const state = undoStack.pop();
 		if (!state) return;
 		redoStack.push(snapshot());
@@ -240,6 +209,7 @@ export function createEditor(container, options) {
 	};
 
 	const redo = () => {
+		cancelDrag();
 		const state = redoStack.pop();
 		if (!state) return;
 		undoStack.push(snapshot());
@@ -255,12 +225,23 @@ export function createEditor(container, options) {
 		treeDensity !== saved.treeDensity ||
 		!sameCells(cells, saved.cells);
 
+	/** @type {null | { render: () => string, error: boolean }} */
+	let notice = null;
+
 	/**
-	 * @param {string} text
+	 * @param {string | (() => string)} text Пустая строка снимает сообщение. Функция переводится заново при смене языка.
 	 * @param {boolean} [isError]
 	 */
 	const setMessage = (text, isError = false) => {
-		statusMessage.textContent = text;
+		if (text === '') {
+			notice = null;
+			statusMessage.textContent = '';
+			statusMessage.classList.remove('error');
+			return;
+		}
+		const render = typeof text === 'function' ? text : () => text;
+		notice = { render, error: isError };
+		statusMessage.textContent = render();
 		statusMessage.classList.toggle('error', isError);
 	};
 
@@ -269,45 +250,47 @@ export function createEditor(container, options) {
 		heightInput.value = String(height);
 	};
 
-	/** Гигант или титан (footprint больше 1) выбран в палитре. Ставится своим квадратом одним кликом кистью. */
-	const isGiantSelected = () => footprintOf(UNIT_TYPE_LIST[unitIndex]) > 1;
-
-	/** Размер кисти: у гиганта и титана не нужен (квадрат задаёт footprint), у ластика нужен. */
-	const syncBrushSizes = () => {
-		root.querySelectorAll('[data-size]').forEach((button) => {
-			button.disabled = !SIZED_TOOLS.has(tool) || (isGiantSelected() && tool !== 'eraser');
-		});
-	};
-
 	const setTool = (id) => {
+		cancelDrag();
 		tool = id;
 		root.querySelectorAll('[data-tool]').forEach((button) => {
 			button.classList.toggle('active', button.dataset.tool === id);
+			button.setAttribute('aria-pressed', String(button.dataset.tool === id));
 		});
-		syncBrushSizes();
-		toolHint.textContent = TOOLS.find((item) => item.id === id)?.hint ?? '';
+		toolHint.dataset.i18n = `editor.tool.${id}Hint`;
+		toolHint.textContent = t(`editor.tool.${id}Hint`);
 		scheduleDraw();
 	};
 
+	const paintSelectedUnit = () => {
+		const type = UNIT_TYPE_LIST[unitIndex];
+		root.querySelector('.selected-unit-name').textContent = type ? unitName(type.id) : '';
+		const icon = root.querySelector('.selected-unit canvas');
+		const iconCtx = icon.getContext('2d');
+		iconCtx.clearRect(0, 0, 90, 90);
+		if (type) drawUnitIcon(iconCtx, unitIndex, 0, 0, 90, 90);
+	};
 	const setUnit = (index) => {
+		if (!PLAYER_UNIT_INDEXES.includes(index)) return;
+		cancelDrag();
 		unitIndex = index;
 		root.querySelectorAll('[data-unit]').forEach((button) => {
 			button.classList.toggle('active', Number(button.dataset.unit) === index);
+			button.setAttribute('aria-pressed', String(Number(button.dataset.unit) === index));
 		});
-		syncBrushSizes();
+		paintSelectedUnit();
 		scheduleDraw();
 	};
-
-	const setBrushSize = (size) => {
-		brushSize = size;
-		root.querySelectorAll('[data-size]').forEach((button) => {
-			button.classList.toggle('active', Number(button.dataset.size) === size);
+	const filterUnits = () => {
+		const query = searchInput.value.trim().toLocaleLowerCase();
+		let visible = 0;
+		root.querySelectorAll('[data-unit]').forEach(button => {
+			const matches = unitName(UNIT_TYPE_LIST[Number(button.dataset.unit)].id).toLocaleLowerCase().includes(query);
+			button.parentElement.hidden = !matches;
+			if (matches) visible++;
 		});
+		root.querySelector('.palette-empty').hidden = visible > 0;
 	};
-
-	/** Значение клетки для выбранного юнита. */
-	const unitValue = () => unitIndex + 1;
-
 	// --- Размер ----------------------------------------------------------------------
 
 	/**
@@ -316,9 +299,12 @@ export function createEditor(container, options) {
 	 * @param {number} newHeight
 	 */
 	const applySize = (newWidth, newHeight) => {
+		cancelDrag();
 		const error = sizeError(newWidth, newHeight);
 		if (error) {
-			setMessage(error, true);
+			const widthAttempt = newWidth;
+			const heightAttempt = newHeight;
+			setMessage(() => sizeError(widthAttempt, heightAttempt) ?? '', true);
 			syncSizeInputs();
 			return;
 		}
@@ -327,12 +313,16 @@ export function createEditor(container, options) {
 		const before = snapshot();
 		const resized = resizeCells(cells, width, height, newWidth, newHeight);
 		cells = resized.cells;
+		fieldDirty = true;
 		width = newWidth;
 		height = newHeight;
 		// Гигант, у которого обрезан квадрат, пропадает целиком.
 		settleGiants(cells, width, height);
 		pushUndo(before);
-		if (resized.lost > 0) setMessage(`Не поместились на новом поле: ${resized.lost} юнитов`);
+		if (resized.lost > 0) {
+			const lost = resized.lost;
+			setMessage(() => t('editor.lost', { count: lost }));
+		}
 		syncSizeInputs();
 		scheduleDraw();
 	};
@@ -360,7 +350,8 @@ export function createEditor(container, options) {
 	};
 
 	const applyView = () => {
-		canvas.style.transform = `translate(${viewX}px, ${viewY}px)`;
+		fieldDirty = true;
+		scheduleDraw();
 	};
 
 	/** Ставит поле по центру области рисования. */
@@ -386,6 +377,7 @@ export function createEditor(container, options) {
 		const fieldX = (ax - viewX) / oldPx;
 		const fieldY = (ay - viewY) / oldPx;
 		zoomIndex = next;
+		fieldDirty = true;
 		viewX = ax - fieldX * newPx;
 		viewY = ay - fieldY * newPx;
 		// Перерисовываем сразу, чтобы холст и его положение менялись в одном кадре.
@@ -403,6 +395,7 @@ export function createEditor(container, options) {
 	/** Масштаб по размеру области и центрирование поля. */
 	const fitView = () => {
 		zoomIndex = fitZoomIndex();
+		fieldDirty = true;
 		centerView();
 		scheduleDraw();
 	};
@@ -426,83 +419,82 @@ export function createEditor(container, options) {
 		ctx.strokeRect(x0 * px + 1, y0 * px + 1, (x1 - x0 + 1) * px - 2, (y1 - y0 + 1) * px - 2);
 	};
 
-	/**
-	 * Юнит на клетке (x, y). Гигант рисуется на весь свой квадрат от якоря (size клеток по стороне).
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} index Индекс типа в UNIT_TYPE_LIST.
-	 * @param {number} [size] Сторона квадрата юнита в клетках.
-	 */
-	const drawUnit = (x, y, index, size = 1) => {
+	/** Only visible cells are submitted, and atlas frames are resampled once per type/size/side. */
+	const drawField = (dpr) => {
 		const px = cellPx;
-		const span = px * size;
-		if (px >= ICON_MIN_CELL) {
-			const iconHeight = span * 1.5;
-			const iconWidth = iconHeight * ICON_RATIO;
-			const flip = sideOfColumn(x, width) === 1;
-			drawUnitIcon(ctx, index, x * px + (span - iconWidth) / 2, y * px + span - iconHeight, iconWidth, iconHeight, flip);
-			return;
+		const w = stage.clientWidth, h = stage.clientHeight;
+		fieldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		fieldCtx.clearRect(0, 0, w, h);
+		fieldCtx.save();
+		fieldCtx.translate(viewX, viewY);
+		for (let x = 0; x < width; x++) {
+			const side = sideOfColumn(x, width);
+			fieldCtx.fillStyle = side < 0 ? NEUTRAL_FILL : SIDE_FILL[side];
+			fieldCtx.fillRect(x * px, 0, px, height * px);
 		}
-		ctx.fillStyle = UNIT_TYPE_LIST[index].color;
-		ctx.beginPath();
-		ctx.arc(x * px + span / 2, y * px + span / 2, span * 0.35, 0, Math.PI * 2);
-		ctx.fill();
+		const x0 = Math.max(0, Math.floor(-viewX / px) - 4);
+		const x1 = Math.min(width, Math.ceil((w - viewX) / px) + 4);
+		const y0 = Math.max(0, Math.floor(-viewY / px) - 4);
+		const y1 = Math.min(height, Math.ceil((h - viewY) / px) + 6);
+		for (let y = y0; y < y1; y++) {
+			for (let x = x0; x < x1; x++) {
+				const value = cells[y * width + x];
+				if (value === CELL_EMPTY || isPartValue(value)) continue;
+				const index = typeIndexOfValue(value);
+				const span = px * footprintOf(UNIT_TYPE_LIST[index]);
+				if (px >= ICON_MIN_CELL) {
+					const icon = icons.get(index, span, sideOfColumn(x, width) === 1, dpr);
+					fieldCtx.drawImage(icon.canvas, x * px + (span - icon.width) / 2, y * px + span - icon.height, icon.width, icon.height);
+				} else {
+					fieldCtx.fillStyle = presetColor(index);
+					fieldCtx.fillRect(x * px + span * .2, y * px + span * .2, span * .6, span * .6);
+				}
+			}
+		}
+		if (px >= 6) {
+			fieldCtx.strokeStyle = 'rgba(210,225,235,.09)';
+			fieldCtx.lineWidth = 1;
+			fieldCtx.beginPath();
+			for (let x = Math.max(0, x0); x <= x1; x++) { fieldCtx.moveTo(x * px + .5, 0); fieldCtx.lineTo(x * px + .5, height * px); }
+			for (let y = Math.max(0, y0); y <= y1; y++) { fieldCtx.moveTo(0, y * px + .5); fieldCtx.lineTo(width * px, y * px + .5); }
+			fieldCtx.stroke();
+		}
+		fieldCtx.strokeStyle = '#b9c9d255';
+		fieldCtx.strokeRect(.5, .5, width * px - 1, height * px - 1);
+		fieldCtx.restore();
+		counts = [0, 0];
+		for (let i = 0; i < cells.length; i++) {
+			if (!cells[i] || isPartValue(cells[i])) continue;
+			const side = sideOfColumn(i % width, width);
+			if (side >= 0) counts[side]++;
+		}
 	};
 
 	const draw = () => {
 		drawFrame = 0;
-		const px = ZOOM_STEPS[zoomIndex];
-		cellPx = px;
-		const cssWidth = width * px;
-		const cssHeight = height * px;
-		const dpr = window.devicePixelRatio || 1;
-		canvas.style.width = `${cssWidth}px`;
-		canvas.style.height = `${cssHeight}px`;
-		// Присваивание width очищает холст, поэтому меняем буфер только при реальном изменении размера.
-		const bufferWidth = Math.round(cssWidth * dpr);
-		const bufferHeight = Math.round(cssHeight * dpr);
-		if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
-		if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
+		cellPx = ZOOM_STEPS[zoomIndex];
+		// The buffer follows the viewport, never the potentially 9600 × 4800 world.
+		const dpr = Math.min(2, (window.devicePixelRatio || 1) * stageScale());
+		const bufferWidth = Math.max(1, Math.round(stage.clientWidth * dpr));
+		const bufferHeight = Math.max(1, Math.round(stage.clientHeight * dpr));
+		for (const layer of [canvas, fieldCanvas]) {
+			if (layer.width !== bufferWidth || layer.height !== bufferHeight) {
+				layer.width = bufferWidth;
+				layer.height = bufferHeight;
+				fieldDirty = true;
+			}
+		}
 		clampView();
-		applyView();
+		if (fieldDirty) { drawField(dpr); fieldDirty = false; }
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.clearRect(0, 0, cssWidth, cssHeight);
-
-		const counts = [0, 0];
-		for (let x = 0; x < width; x++) {
-			const side = sideOfColumn(x, width);
-			ctx.fillStyle = side < 0 ? NEUTRAL_FILL : SIDE_FILL[side];
-			ctx.fillRect(x * px, 0, px, cssHeight);
-		}
-		for (let y = 0; y < height; y++) {
-			for (let x = 0; x < width; x++) {
-				const value = cells[y * width + x];
-				// Части квадрата рисует якорь на весь квадрат, поэтому сами клетки-части пропускаются.
-				if (value === CELL_EMPTY || isPartValue(value)) continue;
-				const side = sideOfColumn(x, width);
-				if (side >= 0) counts[side]++;
-				const type = typeIndexOfValue(value);
-				drawUnit(x, y, type, footprintOf(UNIT_TYPE_LIST[type]));
-			}
-		}
-
-		if (px >= 6) {
-			ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
-			ctx.lineWidth = 1;
-			ctx.beginPath();
-			for (let x = 0; x <= width; x++) {
-				ctx.moveTo(x * px + 0.5, 0);
-				ctx.lineTo(x * px + 0.5, cssHeight);
-			}
-			for (let y = 0; y <= height; y++) {
-				ctx.moveTo(0, y * px + 0.5);
-				ctx.lineTo(cssWidth, y * px + 0.5);
-			}
-			ctx.stroke();
-		}
-
+		ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
+		ctx.save();
+		ctx.translate(viewX, viewY);
 		drawOverlay();
+		ctx.restore();
 		updateInfo(counts);
+		root.querySelector('[data-action="undo"]').disabled = undoStack.length === 0;
+		root.querySelector('[data-action="redo"]').disabled = redoStack.length === 0;
 	};
 
 	const drawOverlay = () => {
@@ -510,7 +502,10 @@ export function createEditor(container, options) {
 		ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
 		ctx.lineWidth = 2;
 
-		if (drag && tool === 'rect') {
+		if (drag) {
+			ctx.strokeStyle = drag.remove ? '#d99b94' : '#c6e1f0';
+			ctx.fillStyle = drag.remove ? '#cb756522' : '#a4c8e51a';
+			ctx.fillRect(Math.min(drag.start.x, drag.end.x) * px, Math.min(drag.start.y, drag.end.y) * px, (Math.abs(drag.start.x - drag.end.x) + 1) * px, (Math.abs(drag.start.y - drag.end.y) + 1) * px);
 			strokeCells(
 				Math.min(drag.start.x, drag.end.x),
 				Math.min(drag.start.y, drag.end.y),
@@ -519,23 +514,11 @@ export function createEditor(container, options) {
 			);
 			return;
 		}
-		if (drag && tool === 'line') {
-			ctx.beginPath();
-			ctx.moveTo(drag.start.x * px + px / 2, drag.start.y * px + px / 2);
-			ctx.lineTo(drag.end.x * px + px / 2, drag.end.y * px + px / 2);
-			ctx.stroke();
-			return;
-		}
 		if (!hover) return;
-		if (tool === 'brush' && isGiantSelected()) {
-			const size = footprintOf(UNIT_TYPE_LIST[unitIndex]);
-			strokeCells(hover.x, hover.y, hover.x + size - 1, hover.y + size - 1);
-		} else if (SIZED_TOOLS.has(tool)) {
-			const { x0, y0, x1, y1 } = brushBounds(hover.x, hover.y, brushSize);
-			strokeCells(x0, y0, x1, y1);
-		} else {
-			strokeCells(hover.x, hover.y, hover.x, hover.y);
-		}
+		const size = footprintOf(UNIT_TYPE_LIST[unitIndex] ?? {});
+		ctx.fillStyle = 'rgba(225,235,245,.1)';
+		ctx.fillRect(hover.x * px, hover.y * px, size * px, size * px);
+		strokeCells(hover.x, hover.y, hover.x + size - 1, hover.y + size - 1);
 	};
 
 	/**
@@ -550,7 +533,7 @@ export function createEditor(container, options) {
 			countLeft.textContent = countText;
 			countRight.textContent = rightText;
 		}
-		zoomValue.textContent = `${cellPx} px на клетку`;
+		zoomValue.textContent = t('editor.zoom', { px: cellPx });
 
 		if (!hover) {
 			cursorInfo.textContent = '';
@@ -558,14 +541,20 @@ export function createEditor(container, options) {
 		}
 		const side = sideOfColumn(hover.x, width);
 		const index = hover.y * width + hover.x;
-		let content = 'пусто';
+		let content = t('editor.empty');
 		if (cells[index] !== CELL_EMPTY) {
 			const type = UNIT_TYPE_LIST[typeIndexOfValue(cells[index])];
-			const partName = footprintOf(type) >= 3 ? 'титана' : 'гиганта';
-			content = isPartValue(cells[index]) ? `${type.name}, часть ${partName}` : type.name;
+			const nameText = unitName(type.id);
+			const part = footprintOf(type) >= 3 ? t('editor.titanPart') : t('editor.giantPart');
+			content = isPartValue(cells[index]) ? t('editor.part', { name: nameText, part }) : nameText;
 		}
-		const sideText = side < 0 ? 'нейтральная колонка' : SIDE_ROLES[side];
-		cursorInfo.textContent = `колонка ${hover.x + 1}, строка ${hover.y + 1} · ${sideText} · ${content}`;
+		const sideText = side < 0 ? t('editor.neutral') : sideRole(side);
+		cursorInfo.textContent = t('editor.cursor', {
+			col: hover.x + 1,
+			row: hover.y + 1,
+			side: sideText,
+			content,
+		});
 	};
 
 	// --- Ввод на холсте --------------------------------------------------------------
@@ -578,8 +567,9 @@ export function createEditor(container, options) {
 	 */
 	const cellFromEvent = (event, clamp) => {
 		const rect = canvas.getBoundingClientRect();
-		let x = Math.floor((event.clientX - rect.left) / cellPx);
-		let y = Math.floor((event.clientY - rect.top) / cellPx);
+		const scale = stageScale();
+		let x = Math.floor(((event.clientX - rect.left) / scale - viewX) / cellPx);
+		let y = Math.floor(((event.clientY - rect.top) / scale - viewY) / cellPx);
 		if (clamp) {
 			x = Math.min(width - 1, Math.max(0, x));
 			y = Math.min(height - 1, Math.max(0, y));
@@ -589,86 +579,52 @@ export function createEditor(container, options) {
 		return { x, y };
 	};
 
-	/** @param {PointerEvent} event */
+	/** Point placement is one click. Right button removes with the currently selected shape. */
 	const onPointerDown = (event) => {
-		if (event.button !== 0) return;
+		if (event.button !== 0 && event.button !== 2) return;
 		const cell = cellFromEvent(event, false);
-		if (!cell) return;
+		if (!cell || (unitIndex < 0 && event.button !== 2)) return;
 		hover = cell;
 		event.preventDefault();
-		const index = cell.y * width + cell.x;
-
-		if (tool === 'picker') {
-			if (cells[index] !== CELL_EMPTY) setUnit(typeIndexOfValue(cells[index]));
-			scheduleDraw();
-			return;
-		}
-
-		if (isGiantSelected() && tool !== 'brush' && tool !== 'eraser') {
-			setMessage('Гиганта можно поставить только карандашом, ластиком он стирается', true);
-			return;
-		}
-
-		if (tool === 'brush' && isGiantSelected()) {
-			// Гигант ставится одним кликом: квадрат 2×2 от клетки под курсором.
+		const remove = event.button === 2;
+		if (tool === 'brush') {
 			const before = snapshot();
-			if (!stampGiant(cells, width, height, cell.x, cell.y, unitIndex)) {
-				setMessage('Гигант здесь не встанет: квадрат 2×2 должен поместиться на поле и не задевать нейтральную колонку', true);
+			const size = remove ? 1 : footprintOf(UNIT_TYPE_LIST[unitIndex]);
+			if (!remove && (cell.x + size > width || cell.y + size > height || sideOfColumn(cell.x, width) < 0 || sideOfColumn(cell.x, width) !== sideOfColumn(cell.x + size - 1, width))) {
+				setMessage(() => t('editor.giantFit'), true);
 				return;
 			}
+			deployUnits(cells, width, height, cell.x, cell.y, cell.x + size - 1, cell.y + size - 1, unitIndex, remove);
 			setMessage('');
 			commit(before);
-			scheduleDraw();
-			return;
+		} else {
+			canvas.setPointerCapture(event.pointerId);
+			drag = { pointerId: event.pointerId, before: snapshot(), start: cell, last: cell, end: cell, remove };
 		}
-
-		canvas.setPointerCapture(event.pointerId);
-		drag = { pointerId: event.pointerId, before: snapshot(), start: cell, last: cell, end: cell };
-		if (tool === 'brush') {
-			paintBrush(cells, width, height, cell.x, cell.y, brushSize, unitValue());
-		} else if (tool === 'eraser') {
-			paintBrush(cells, width, height, cell.x, cell.y, brushSize, CELL_EMPTY);
-		} else if (tool === 'fill') {
-			floodFill(cells, width, height, cell.x, cell.y, unitValue());
-		}
-		settleGiants(cells, width, height);
 		scheduleDraw();
 	};
-
-	/** @param {PointerEvent} event */
 	const onPointerMove = (event) => {
-		hover = cellFromEvent(event, false);
-		if (drag && event.pointerId === drag.pointerId) {
-			const target = cellFromEvent(event, true);
-			if (target) {
-				if (tool === 'brush') {
-					paintLine(cells, width, height, drag.last.x, drag.last.y, target.x, target.y, brushSize, unitValue());
-				} else if (tool === 'eraser') {
-					paintLine(cells, width, height, drag.last.x, drag.last.y, target.x, target.y, brushSize, CELL_EMPTY);
-				}
-				settleGiants(cells, width, height);
-				drag.last = target;
-				drag.end = target;
-			}
-		}
+		const next = cellFromEvent(event, false);
+		const target = drag ? cellFromEvent(event, true) : next;
+		if (hover?.x === next?.x && hover?.y === next?.y && (!drag || (drag.end.x === target?.x && drag.end.y === target?.y))) return;
+		hover = next;
+		if (drag && event.pointerId === drag.pointerId && target) drag.end = target;
 		scheduleDraw();
 	};
-
-	/** @param {PointerEvent} event */
-	const onPointerUp = (event) => {
+	const finishDrag = (event, cancel = false) => {
 		if (!drag || event.pointerId !== drag.pointerId) return;
-		const { start, end, before } = drag;
-		if (tool === 'rect') {
-			fillRect(cells, width, height, start.x, start.y, end.x, end.y, unitValue());
-		} else if (tool === 'line') {
-			paintLine(cells, width, height, start.x, start.y, end.x, end.y, brushSize, unitValue());
+		const { start, end, before, remove } = drag;
+		if (!cancel) {
+			deployUnits(cells, width, height, start.x, start.y, end.x, end.y, unitIndex, remove);
+			commit(before);
 		}
-		settleGiants(cells, width, height);
-		commit(before);
 		drag = null;
 		if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
 		scheduleDraw();
 	};
+	const onPointerUp = (event) => finishDrag(event);
+	const onPointerCancel = (event) => finishDrag(event, true);
+	const onContextMenu = (event) => event.preventDefault();
 
 	const onPointerLeave = () => {
 		if (drag) return;
@@ -679,7 +635,8 @@ export function createEditor(container, options) {
 	canvas.addEventListener('pointerdown', onPointerDown);
 	canvas.addEventListener('pointermove', onPointerMove);
 	canvas.addEventListener('pointerup', onPointerUp);
-	canvas.addEventListener('pointercancel', onPointerUp);
+	canvas.addEventListener('pointercancel', onPointerCancel);
+	canvas.addEventListener('contextmenu', onContextMenu);
 	canvas.addEventListener('pointerleave', onPointerLeave);
 
 	// --- Колесо и средняя кнопка ------------------------------------------------------
@@ -693,7 +650,8 @@ export function createEditor(container, options) {
 		if (steps === 0) return;
 		wheelAccum -= steps * WHEEL_STEP_PX;
 		const rect = stage.getBoundingClientRect();
-		zoomTo(zoomIndex - steps, event.clientX - rect.left, event.clientY - rect.top);
+		const scale = stageScale();
+		zoomTo(zoomIndex - steps, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale);
 	};
 
 	/**
@@ -715,8 +673,9 @@ export function createEditor(container, options) {
 	/** @param {PointerEvent} event */
 	const onPanMove = (event) => {
 		if (!pan || event.pointerId !== pan.pointerId) return;
-		viewX += event.clientX - pan.lastX;
-		viewY += event.clientY - pan.lastY;
+		const scale = stageScale();
+		viewX += (event.clientX - pan.lastX) / scale;
+		viewY += (event.clientY - pan.lastY) / scale;
 		pan.lastX = event.clientX;
 		pan.lastY = event.clientY;
 		clampView();
@@ -748,9 +707,10 @@ export function createEditor(container, options) {
 	// --- Кнопки и поля ----------------------------------------------------------------
 
 	const save = () => {
+		cancelDrag();
 		const trimmed = name.trim();
 		if (trimmed === '') {
-			setMessage('Введите название пресета', true);
+			setMessage(() => t('editor.nameRequired'), true);
 			nameInput.focus();
 			return;
 		}
@@ -762,11 +722,12 @@ export function createEditor(container, options) {
 	};
 
 	const back = () => {
-		if (isDirty() && !window.confirm('Несохранённые изменения пропадут. Выйти из редактора?')) return;
+		if (isDirty() && !window.confirm(t('editor.discard'))) return;
 		onBack();
 	};
 
 	const clearAll = () => {
+		cancelDrag();
 		const before = snapshot();
 		cells.fill(CELL_EMPTY);
 		commit(before);
@@ -777,7 +738,7 @@ export function createEditor(container, options) {
 	const onClick = (event) => {
 		const button = /** @type {HTMLElement | null} */ (event.target)?.closest('button');
 		if (!button || button.disabled) return;
-		const { action, tool: toolId, size, unit } = button.dataset;
+		const { action, tool: toolId, unit } = button.dataset;
 		if (action === 'back') back();
 		else if (action === 'save') save();
 		else if (action === 'undo') undo();
@@ -787,7 +748,6 @@ export function createEditor(container, options) {
 		else if (action === 'zoom-out') changeZoom(-1);
 		else if (action === 'zoom-fit') fitView();
 		else if (toolId) setTool(toolId);
-		else if (size) setBrushSize(Number(size));
 		else if (unit !== undefined) setUnit(Number(unit));
 	};
 
@@ -796,7 +756,8 @@ export function createEditor(container, options) {
 		const density = toNumber(treesInput.value);
 		const error = treeDensityError(density);
 		if (error) {
-			setMessage(error, true);
+			const densityAttempt = density;
+			setMessage(() => treeDensityError(densityAttempt) ?? '', true);
 			treesInput.value = String(treeDensity);
 			return;
 		}
@@ -819,6 +780,11 @@ export function createEditor(container, options) {
 
 	/** @param {KeyboardEvent} event */
 	const onKey = (event) => {
+		if (event.code === 'Escape' && drag) {
+			event.preventDefault();
+			cancelDrag();
+			return;
+		}
 		const target = /** @type {HTMLElement | null} */ (event.target);
 		if (target && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))) {
 			return;
@@ -844,6 +810,7 @@ export function createEditor(container, options) {
 		else if (event.code === 'Minus' || event.code === 'NumpadSubtract') changeZoom(-1);
 	};
 
+	searchInput.addEventListener('input', filterUnits);
 	root.addEventListener('click', onClick);
 	root.addEventListener('change', onChange);
 	nameInput.addEventListener('input', onNameInput);
@@ -851,10 +818,27 @@ export function createEditor(container, options) {
 
 	setTool(tool);
 	setUnit(unitIndex);
-	setBrushSize(brushSize);
 	fitView();
 
+	const unsubscribe = bindLocale(root, () => {
+		paintSelectedUnit();
+		filterUnits();
+		searchInput.placeholder = t('editor.search');
+		searchInput.setAttribute('aria-label', t('editor.search'));
+		canvas.setAttribute('aria-label', t('editor.title'));
+		for (const button of root.querySelectorAll('[data-i18n-aria-label]')) button.setAttribute('aria-label', t(button.dataset.i18nAriaLabel));
+		if (notice) {
+			statusMessage.textContent = notice.render();
+			statusMessage.classList.toggle('error', notice.error);
+		}
+		scheduleDraw();
+	});
+
 	const dispose = () => {
+		unsubscribe();
+		toolkit.dispose();
+		icons.clear();
+		searchInput.removeEventListener('input', filterUnits);
 		if (drawFrame) cancelAnimationFrame(drawFrame);
 		drawFrame = 0;
 		stageObserver.disconnect();

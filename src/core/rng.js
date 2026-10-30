@@ -4,6 +4,8 @@
  * Math.random() в симуляции не используется.
  */
 
+import { t } from '../i18n/index.js';
+
 /** Наибольший seed: uint32. */
 export const MAX_SEED = 0xffffffff;
 
@@ -13,7 +15,7 @@ export const MAX_SEED = 0xffffffff;
  */
 export function seedError(seed) {
 	if (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED) {
-		return `Seed: целое число от 0 до ${MAX_SEED}`;
+		return t('error.seed', { max: MAX_SEED });
 	}
 	return null;
 }

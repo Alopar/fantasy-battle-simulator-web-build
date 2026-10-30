@@ -1,6 +1,7 @@
 /**
- * Визуальные эффекты: смерть юнита и падение стрелы превращаются в частицы, летящие снаряды оставляют
- * следы и выбросы (см. data/projectiles.js). Попадание, которое юнит пережил, частиц не рождает.
+ * Визуальные эффекты: смерть юнита, дыхание и падение стрелы превращаются в частицы, летящие снаряды
+ * оставляют следы и выбросы (см. data/projectiles.js). Попадание, которое юнит пережил, частиц не рождает.
+ * Периодический урон частиц не рождает: яд в начале хода и другие доты оставляют только цветовую вспышку.
  *
  * Визуальные эффекты не хранят своё состояние и не являются боевым эффектом на юните.
  * Список ударов строится один раз из BattleRecord, а положение
@@ -16,10 +17,10 @@
 import {
 	EVENT_BREATH,
 	EVENT_DEATH,
+	EVENT_DESTROY_OBSTACLE,
 	EVENT_DISMOUNT,
 	EVENT_MOUNT,
 	EVENT_MOVE,
-	EVENT_POISON,
 	EVENT_STRIDE,
 	PROJECTILE_STRIDE,
 } from './battle.js';
@@ -28,16 +29,15 @@ import { arrowState, landingOffset, unitSizes } from './playback.js';
 import { FULL_SLOT, slotOffset } from './grid.js';
 import { UNIT_TYPE_LIST } from '../data/units.js';
 import {
-	BREATH_MOUTH_HEIGHT,
-	BREATH_TARGET_HEIGHT,
+	BREATH_WAVE,
 	GROUND_IMPACT_HEIGHT,
 	IMPACT_BREATH_CLOUD,
-	IMPACT_BREATH_MOUTH,
 	IMPACT_BY_BODY,
 	IMPACT_EMITTERS,
 	IMPACT_GROUND,
-	IMPACT_POISON_DRIP,
+	IMPACT_LEAVES,
 	VFX_SPEED,
+	SHAPE_DROP, SHAPE_SPLAT, SHAPE_SMOKE, SHAPE_WISP,
 } from '../data/vfx.js';
 import { ARROW_LENGTH } from '../data/projectiles.js';
 
@@ -46,7 +46,8 @@ import { ARROW_LENGTH } from '../data/projectiles.js';
  * ударов на кадр, и индекс в tickStart должен быть целым, иначе кадр становится пустым.
  */
 export const MAX_LIFE = Math.ceil(
-	Math.max(...IMPACT_EMITTERS.flat().map((emitter) => emitter.life)) / VFX_SPEED,
+	Math.max(...IMPACT_EMITTERS.flat().map((emitter) => emitter.life),
+		BREATH_WAVE.life[1] + (BREATH_WAVE.count - 1) * BREATH_WAVE.interval) / VFX_SPEED,
 );
 
 /** Доля жизни, после которой частица начинает уменьшаться и пропадать. */
@@ -63,12 +64,15 @@ const TAU = Math.PI * 2;
  * @property {Float32Array} x Точка удара по x.
  * @property {Float32Array} y Высота точки удара.
  * @property {Float32Array} z Точка удара по z.
+ * @property {Float32Array} sourceX Начало волны дыхания.
+ * @property {Float32Array} sourceY
+ * @property {Float32Array} sourceZ
  */
 
 /**
- * Собирает вспышки частиц: смерть юнита и падения промахнувшихся стрел в землю.
+ * Собирает вспышки частиц: смерть юнита, дыхание и падения промахнувшихся стрел в землю.
  * Клетка смерти берётся из события DEATH, слот — из событий перемещений, поэтому брызги появляются
- * там, где юнит стоял в момент гибели. Обычный удар частиц не даёт.
+ * там, где юнит стоял в момент гибели. Обычный удар частиц не даёт. Периодический урон тоже не даёт.
  * @param {import('./battle.js').BattleRecord} record
  * @returns {Impacts}
  */
@@ -82,8 +86,8 @@ export function buildImpacts(record) {
 	// Плоский список ударов: тик, вид, x, y, z. Сортируется подсчётом в конце.
 	/** @type {number[]} */
 	const raw = [];
-	const add = (tick, kind, x, y, z) => {
-		raw.push(tick, kind, x, y, z);
+	const add = (tick, kind, x, y, z, sx = x, sy = y, sz = z) => {
+		raw.push(tick, kind, x, y, z, sx, sy, sz);
 	};
 	const cellX = (c) => (c % width) + 0.5;
 	const cellZ = (c) => Math.floor(c / width) + 0.5;
@@ -108,28 +112,21 @@ export function buildImpacts(record) {
 				const c = events[at + 2];
 				const offset = slotOffset(c, slot[u], sizes[u]);
 				add(k, IMPACT_BY_BODY[def.body], cellX(c) + offset[0], def.scale * 0.5, cellZ(c) + offset[1]);
-			} else if (type === EVENT_POISON) {
-				// Яд тикает каждый тик: капля стекает с середины тела, без брызг крови.
-				const def = UNIT_TYPE_LIST[unitTypes[u]];
-				const c = events[at + 4];
-				const offset = slotOffset(c, slot[u], sizes[u]);
-				add(k, IMPACT_POISON_DRIP, cellX(c) + offset[0], def.scale * 0.5, cellZ(c) + offset[1]);
+			} else if (type === EVENT_DESTROY_OBSTACLE) {
+				const c = events[at + 2];
+				const offset = slotOffset(c, events[at + 3]);
+				add(k, IMPACT_LEAVES, cellX(c) + offset[0], 0.8, cellZ(c) + offset[1]);
 			} else if (type === EVENT_BREATH) {
-				// Дыхание: струя из пасти в сторону основной клетки и облако над каждой клеткой конуса.
+				// Дыхание: направленные ветви одной волны из клетки вирма к клеткам конуса.
 				const target = events[at + 3];
 				const tx = cellX(target);
 				const tz = cellZ(target);
-				if (events[at + 2] === 0) {
-					const def = UNIT_TYPE_LIST[unitTypes[u]];
-					const size = sizes[u];
-					const ax = cell[u] % width;
-					const ay = (cell[u] - ax) / width;
-					const cx = ax + size / 2;
-					const cz = ay + size / 2;
-					const facing = tx >= cx ? 1 : -1;
-					add(k, IMPACT_BREATH_MOUTH, cx + facing * (size / 2), def.scale * BREATH_MOUTH_HEIGHT, cz);
-				}
-				add(k, IMPACT_BREATH_CLOUD, tx, BREATH_TARGET_HEIGHT, tz);
+				const size = sizes[u];
+				const cx = (cell[u] % width) + size / 2;
+				const cz = Math.floor(cell[u] / width) + size / 2;
+				// Каждая ветвь волны начинается внутри клетки вирма, а не над целью.
+				add(k, IMPACT_BREATH_CLOUD, tx, BREATH_WAVE.height, tz,
+					cx, BREATH_WAVE.height, cz);
 			}
 		}
 	}
@@ -152,9 +149,9 @@ export function buildImpacts(record) {
 	}
 
 	// Сортировка подсчётом по тику: тиков мало, а ударов может быть много.
-	const count = raw.length / 5;
+	const count = raw.length / 8;
 	const tickStart = new Int32Array(tickCount + 2);
-	for (let i = 0; i < count; i++) tickStart[raw[i * 5] + 1]++;
+	for (let i = 0; i < count; i++) tickStart[raw[i * 8] + 1]++;
 	for (let k = 1; k < tickStart.length; k++) tickStart[k] += tickStart[k - 1];
 
 	const cursor = tickStart.slice();
@@ -166,15 +163,21 @@ export function buildImpacts(record) {
 		x: new Float32Array(count),
 		y: new Float32Array(count),
 		z: new Float32Array(count),
+		sourceX: new Float32Array(count),
+		sourceY: new Float32Array(count),
+		sourceZ: new Float32Array(count),
 	};
 	for (let i = 0; i < count; i++) {
-		const tick = raw[i * 5];
+		const tick = raw[i * 8];
 		const idx = cursor[tick]++;
 		out.tick[idx] = tick;
-		out.kind[idx] = raw[i * 5 + 1];
-		out.x[idx] = raw[i * 5 + 2];
-		out.y[idx] = raw[i * 5 + 3];
-		out.z[idx] = raw[i * 5 + 4];
+		out.kind[idx] = raw[i * 8 + 1];
+		out.x[idx] = raw[i * 8 + 2];
+		out.y[idx] = raw[i * 8 + 3];
+		out.z[idx] = raw[i * 8 + 4];
+		out.sourceX[idx] = raw[i * 8 + 5];
+		out.sourceY[idx] = raw[i * 8 + 6];
+		out.sourceZ[idx] = raw[i * 8 + 7];
 	}
 	return out;
 }
@@ -182,7 +185,7 @@ export function buildImpacts(record) {
 /**
  * Приёмник частиц. Рендер сам решает, как рисовать частицу.
  * @typedef {object} ParticleSink
- * @property {(shape: number, x: number, y: number, z: number, size: number, color: number, spin: number) => boolean} add
+ * @property {(shape: number, x: number, y: number, z: number, size: number, color: number, spin: number, opacity?: number) => boolean} add
  *   Принимает одну частицу. Возвращает false, если места больше нет, и выборка останавливается.
  */
 
@@ -243,7 +246,36 @@ function emitEmitter(em, a, keyBase, ox, oy, oz, age, sink) {
 		const x = ox + Math.cos(angle) * speed * t;
 		const z = oz + Math.sin(angle) * speed * t;
 		const spin = spinSeed + t * spinRate;
-		if (sink.add(em.shape, x, y, z, size, color, spin) === false) return false;
+		const landedBlood = em.shape === SHAPE_DROP && y <= 0;
+		if (sink.add(landedBlood ? SHAPE_SPLAT : em.shape, x, landedBlood ? 0.018 : y, z,
+			size * (landedBlood ? 2.6 : 1), color, spin, 1 - Math.pow(f, 3)) === false) return false;
+	}
+	return true;
+}
+
+/** Направленная волна: последовательные клубы проходят от вирма к цели и растворяются. */
+function emitBreath(impacts, i, age, sink) {
+	const wave = BREATH_WAVE;
+	const sx = impacts.sourceX[i], sy = impacts.sourceY[i], sz = impacts.sourceZ[i];
+	const dx = impacts.x[i] - sx, dz = impacts.z[i] - sz;
+	const distance = Math.hypot(dx, dz) || 1;
+	for (let n = 0; n < wave.count; n++) {
+		const t = age - n * wave.interval;
+		const life = lerp(wave.life[0], wave.life[1], hashUnit(i, n * 8));
+		if (t <= 0 || t >= life) continue;
+		const travel = Math.min(1, t / (wave.travel + distance * wave.travelPerCell));
+		const spread = (hashUnit(i, n * 8 + 1) - 0.5) * (0.12 + travel * 0.85);
+		const drift = Math.max(0, t - 2) * 0.06;
+		const x = sx + dx * travel - dz / distance * spread + dx / distance * drift;
+		const z = sz + dz * travel + dx / distance * spread + dz / distance * drift;
+		// Низкий слой движется вдоль земли без падения сверху и подъёма при рассеивании.
+		const y = lerp(sy, impacts.y[i], travel)
+			+ (hashUnit(i, n * 8 + 2) - 0.5) * wave.thickness;
+		const size = lerp(wave.size[0], wave.size[1], hashUnit(i, n * 8 + 3)) * (0.45 + travel * 1.5 + t * 0.14);
+		const fade = Math.min(1, t * 5) * Math.pow(1 - t / life, 1.3);
+		const color = wave.colors[n % wave.colors.length];
+		if (!sink.add(n % 3 ? SHAPE_SMOKE : SHAPE_WISP, x, y, z, size, color,
+			hashUnit(i, n * 8 + 4) * TAU + t * 0.24, fade * wave.opacity)) return false;
 	}
 	return true;
 }
@@ -263,6 +295,10 @@ export function emitParticles(impacts, time, sink) {
 
 	for (let i = from; i < to; i++) {
 		const age = (time - impacts.tick[i]) * VFX_SPEED;
+		if (impacts.kind[i] === IMPACT_BREATH_CLOUD) {
+			if (!emitBreath(impacts, i, age, sink)) return;
+			continue;
+		}
 		const emitters = IMPACT_EMITTERS[impacts.kind[i]];
 		const ox = impacts.x[i];
 		const oy = impacts.y[i];

@@ -1,0 +1,48 @@
+{
+	"damageTypes": [
+		{
+			"id": "piercing",
+			"name": {
+				"ru": "Колющий",
+				"en": "Piercing"
+			},
+			"description": {
+				"ru": "Физический урон, который пронзает.",
+				"en": "Physical damage that pierces."
+			}
+		},
+		{
+			"id": "slashing",
+			"name": {
+				"ru": "Рубящий",
+				"en": "Slashing"
+			},
+			"description": {
+				"ru": "Физический урон, который рассекает.",
+				"en": "Physical damage that cuts."
+			}
+		},
+		{
+			"id": "bludgeoning",
+			"name": {
+				"ru": "Дробящий",
+				"en": "Bludgeoning"
+			},
+			"description": {
+				"ru": "Физический урон, который дробит.",
+				"en": "Physical damage that crushes."
+			}
+		},
+		{
+			"id": "poison",
+			"name": {
+				"ru": "Ядовитый",
+				"en": "Poison"
+			},
+			"description": {
+				"ru": "Урон ядом.",
+				"en": "Poison damage."
+			}
+		}
+	]
+}

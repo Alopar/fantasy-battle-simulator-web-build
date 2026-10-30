@@ -1,34 +1,19 @@
 /**
- * Главный экран: список пресетов расстановки и seed. Здесь можно выбрать пресет,
+ * Главный экран: список пресетов расстановки. Здесь можно выбрать пресет,
  * создать, изменить или удалить его, а также запустить бой.
- * Проверку пресета и seed делают core/preset.js и core/rng.js, здесь только список и вывод ошибок.
+ * Проверку пресета делает core/preset.js, здесь только список и вывод ошибок.
  */
 
+import { presetBattleError, presetSideCounts } from '../core/preset.js';
+import { getBattleSeed } from './battleSettings.js';
+import { bindLocale, sideRole, t } from '../i18n/index.js';
 import { escapeHtml } from './format.js';
 import { drawPresetThumbnail } from './presetView.js';
-import { presetBattleError, presetSideCounts, SIDE_ROLES } from '../core/preset.js';
-import { MAX_SEED, seedError } from '../core/rng.js';
+import { mountToolkit } from './toolkit/index.js';
 
 /**
  * @typedef {import('../core/preset.js').Preset} Preset
  */
-
-/**
- * Пустое поле даёт NaN, а не 0, чтобы не подставить незаметно нулевой seed.
- * @param {string} value
- * @returns {number}
- */
-function toNumber(value) {
-	return value.trim() === '' ? NaN : Number(value);
-}
-
-/**
- * Случайный seed из диапазона uint32 для кнопки «Случайный».
- * @returns {string}
- */
-function randomSeed() {
-	return String(crypto.getRandomValues(new Uint32Array(1))[0]);
-}
 
 /**
  * @param {Preset} preset
@@ -36,7 +21,15 @@ function randomSeed() {
  */
 function presetSummary(preset) {
 	const [left, right] = presetSideCounts(preset);
-	return `${preset.width}×${preset.height} · ${SIDE_ROLES[0]} ${left} · ${SIDE_ROLES[1]} ${right} · деревья ${preset.treeDensity}%`;
+	return t('menu.summary', {
+		width: preset.width,
+		height: preset.height,
+		leftName: sideRole(0),
+		left,
+		rightName: sideRole(1),
+		right,
+		density: preset.treeDensity,
+	});
 }
 
 /**
@@ -44,7 +37,7 @@ function presetSummary(preset) {
  * @param {{
  *   presets: Preset[],
  *   selectedId: string | null,
- *   seed: number,
+ *   onBack?: () => void,
  *   onPlay: (preset: Preset, seed: number) => void,
  *   onCreate: () => void,
  *   onEdit: (preset: Preset) => void,
@@ -53,10 +46,10 @@ function presetSummary(preset) {
  * @returns {{dispose: () => void}}
  */
 export function createMenu(container, options) {
-	const { presets, selectedId, seed, onPlay, onCreate, onEdit, onDelete } = options;
+	const { presets, selectedId, onBack, onPlay, onCreate, onEdit, onDelete } = options;
 
 	const root = document.createElement('section');
-	root.className = 'menu';
+	root.className = 'menu deployment-ui k-toolkit';
 
 	const hasPresets = presets.length > 0;
 	// Если выбранного пресета уже нет (удалили), выбираем первый в списке.
@@ -64,47 +57,31 @@ export function createMenu(container, options) {
 	const listItems = presets
 		.map(
 			(preset) => `
-			<li class="preset-item${preset.id === initialId ? ' selected' : ''}" data-id="${preset.id}">
+			<li tabindex="0" role="option" aria-selected="${preset.id === initialId}" class="preset-item${preset.id === initialId ? ' selected' : ''}" data-id="${preset.id}">
 				<canvas class="preset-thumb"></canvas>
 				<div class="preset-info">
 					<span class="preset-name">${escapeHtml(preset.name)}</span>
 					<span class="preset-meta">${presetSummary(preset)}</span>
-				</div>
-				<div class="preset-actions">
-					<button type="button" class="btn small" data-action="edit">Изменить</button>
-					<button type="button" class="btn small danger" data-action="delete">Удалить</button>
 				</div>
 			</li>`,
 		)
 		.join('');
 
 	root.innerHTML = `
-		<h2 class="menu-title">Бой</h2>
+		<header class="deployment-header"><button type="button" class="k-btn" data-k-variant="none" data-action="back" data-i18n="menu.back" ${onBack ? '' : 'hidden'}></button><div class="deployment-heading"><span class="deployment-eyebrow" data-i18n="menu.warroom"></span><h2 class="menu-title" data-i18n="menu.title"></h2></div><button type="button" class="k-btn" data-k-variant="none" data-action="create" data-i18n="menu.create"></button></header>
 		<div class="menu-layout">
-			<div class="menu-card presets-card">
-				<div class="presets-head">
-					<h3>Пресеты расстановки</h3>
-					<button type="button" class="btn" data-action="create">Новый пресет</button>
-				</div>
-				<p class="menu-hint">Пресет хранит размер поля и расстановку. Левая половина поля — ${SIDE_ROLES[0].toLowerCase()}, правая — ${SIDE_ROLES[1].toLowerCase()}.</p>
-				${hasPresets ? `<ul class="preset-list">${listItems}</ul>` : '<p class="menu-empty">Пресетов пока нет. Создайте расстановку, и её можно будет разыграть.</p>'}
-			</div>
-			<div class="menu-card">
-				<h3>Генерация</h3>
-				<label>Seed
-					<div class="menu-row">
-						<input name="seed" type="number" min="0" max="${MAX_SEED}" step="1" value="${seed}" />
-						<button type="button" class="btn" data-action="random-seed">Случайный</button>
-					</div>
-				</label>
-				<p class="menu-hint">Один и тот же пресет и seed дают один и тот же бой.</p>
-			</div>
+			<aside class="presets-card"><div class="deployment-section-title"><span data-i18n="menu.presets"></span><span>${presets.length}</span></div>${hasPresets ? `<ul class="preset-list" role="listbox" data-i18n-aria-label="menu.presets">${listItems}</ul>` : '<p class="menu-empty" data-i18n="menu.empty"></p>'}</aside>
+			<main class="preset-briefing" ${hasPresets ? '' : 'hidden'}>
+				<div class="preset-briefing-header"><div><span class="deployment-eyebrow" data-i18n="menu.selectedBattle"></span><h3 class="selected-preset-name"></h3></div><span class="preset-map-size"></span></div>
+				<div class="preset-preview-stage"><canvas class="preset-preview"></canvas><span class="preview-side preview-left" data-i18n="side.0"></span><span class="preview-side preview-right" data-i18n="side.1"></span></div>
+				<div class="preset-army-stats"><div class="army-left"><span data-i18n="side.0"></span><strong class="preview-count-left"></strong></div><span class="deployment-versus">◆</span><div class="army-right"><span data-i18n="side.1"></span><strong class="preview-count-right"></strong></div><div class="preset-terrain"><span data-i18n="editor.trees"></span><strong class="preview-trees"></strong></div></div>
+				<div class="preset-briefing-actions"><button type="button" class="k-btn" data-k-variant="none" data-action="edit" data-i18n="menu.edit"></button><button type="button" class="k-btn deployment-danger" data-k-variant="none" data-action="delete" data-i18n="menu.delete"></button><p class="menu-hint" data-i18n="menu.hint"></p></div>
+			</main>
+			<div class="preset-empty-scene" ${hasPresets ? 'hidden' : ''}><span class="deployment-sigil" aria-hidden="true">◇</span><p data-i18n="menu.empty"></p><button type="button" class="k-btn" data-k-variant="border-016" data-action="create" data-i18n="menu.create"></button></div>
 		</div>
-		<div class="menu-footer">
-			<p class="menu-error" role="alert"></p>
-			<button type="button" class="btn primary" data-action="play" ${hasPresets ? '' : 'disabled'}>Разыграть бой</button>
-		</div>`;
+		<footer class="menu-footer"><p class="menu-error" role="alert"></p><button type="button" class="k-btn deployment-primary" data-k-variant="border-016" data-action="play" data-i18n="menu.play" ${hasPresets ? '' : 'disabled'}></button></footer>`;
 	container.appendChild(root);
+	const toolkit = mountToolkit(root);
 
 	for (const canvas of root.querySelectorAll('.preset-thumb')) {
 		const id = canvas.closest('.preset-item').dataset.id;
@@ -113,8 +90,9 @@ export function createMenu(container, options) {
 	}
 
 	const errorEl = root.querySelector('.menu-error');
-	const seedInput = root.querySelector('input[name="seed"]');
 	let currentId = initialId;
+	/** @type {null | 'choose' | 'validate'} */
+	let errorMode = null;
 
 	/** @param {string} id */
 	const presetById = (id) => presets.find((preset) => preset.id === id) ?? null;
@@ -123,27 +101,65 @@ export function createMenu(container, options) {
 		currentId = id;
 		for (const item of root.querySelectorAll('.preset-item')) {
 			item.classList.toggle('selected', item.dataset.id === id);
+			item.setAttribute('aria-selected', String(item.dataset.id === id));
+		}
+		errorMode = null;
+		errorEl.textContent = '';
+		paintPreview();
+	};
+
+	const paintError = () => {
+		if (errorMode === 'choose') {
+			errorEl.textContent = t('menu.choose');
+			return;
+		}
+		if (errorMode === 'validate') {
+			const preset = currentId ? presetById(currentId) : null;
+			errorEl.textContent = (preset ? presetBattleError(preset) : '') ?? '';
+			return;
 		}
 		errorEl.textContent = '';
 	};
+
+	const paintPreview = () => {
+		const preset = presetById(currentId);
+		if (!preset) return;
+		const [left, right] = presetSideCounts(preset);
+		root.querySelector('.selected-preset-name').textContent = preset.name;
+		root.querySelector('.preset-map-size').textContent = `${preset.width} × ${preset.height}`;
+		root.querySelector('.preview-count-left').textContent = left;
+		root.querySelector('.preview-count-right').textContent = right;
+		root.querySelector('.preview-trees').textContent = `${preset.treeDensity}%`;
+		drawPresetThumbnail(root.querySelector('.preset-preview'), preset, { maxWidth: 1120, maxHeight: 520, sprites: true });
+	};
+
+	const paintSummaries = () => {
+		for (const item of root.querySelectorAll('.preset-item')) {
+			const preset = presetById(item.dataset.id);
+			const meta = item.querySelector('.preset-meta');
+			if (preset && meta) meta.textContent = presetSummary(preset);
+		}
+	};
+
+	const unsubscribe = bindLocale(root, () => {
+		root.querySelector('.preset-list')?.setAttribute('aria-label', t('menu.presets'));
+		paintSummaries();
+		paintPreview();
+		paintError();
+	});
 
 	const onClick = (event) => {
 		const button = event.target.closest('button');
 		if (button) {
 			const action = button.dataset.action;
+			if (action === 'back') return onBack?.();
 			if (action === 'create') return onCreate();
 			if (action === 'play') return play();
-			if (action === 'random-seed') {
-				seedInput.value = randomSeed();
-				errorEl.textContent = '';
-				return;
-			}
-			const item = button.closest('.preset-item');
-			const preset = item ? presetById(item.dataset.id) : null;
+			const preset = presetById(currentId);
 			if (!preset) return;
 			if (action === 'edit') return onEdit(preset);
 			if (action === 'delete') {
-				if (window.confirm(`Удалить пресет «${preset.name}»?`)) onDelete(preset);
+				if (window.confirm(t('menu.deleteConfirm', { name: preset.name }))) onDelete(preset);
 			}
 			return;
 		}
@@ -154,29 +170,41 @@ export function createMenu(container, options) {
 	const play = () => {
 		const preset = currentId ? presetById(currentId) : null;
 		if (!preset) {
-			errorEl.textContent = 'Выберите пресет';
+			errorMode = 'choose';
+			paintError();
 			return;
 		}
-		const seed = toNumber(seedInput.value);
-		const error = seedError(seed) ?? presetBattleError(preset);
+		const seedValue = getBattleSeed();
+		const error = presetBattleError(preset);
 		if (error) {
-			errorEl.textContent = error;
+			errorMode = 'validate';
+			paintError();
 			return;
 		}
+		errorMode = null;
 		errorEl.textContent = '';
-		onPlay(preset, seed);
+		onPlay(preset, seedValue);
 	};
 
-	const onInput = () => {
-		errorEl.textContent = '';
+	const onKey = (event) => {
+		const item = event.target.closest('.preset-item');
+		if (!item) return;
+		if (event.code === 'Enter' || event.code === 'Space') {
+			event.preventDefault(); selectItem(item.dataset.id);
+		} else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
+			event.preventDefault();
+			const next = event.code === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling;
+			if (next) { selectItem(next.dataset.id); next.focus(); }
+		}
 	};
-
+	root.addEventListener('keydown', onKey);
 	root.addEventListener('click', onClick);
-	root.addEventListener('input', onInput);
 
 	const dispose = () => {
+		unsubscribe();
+		toolkit.dispose();
+		root.removeEventListener('keydown', onKey);
 		root.removeEventListener('click', onClick);
-		root.removeEventListener('input', onInput);
 		root.remove();
 	};
 

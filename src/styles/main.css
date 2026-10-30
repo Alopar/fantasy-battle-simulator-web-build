@@ -20,12 +20,18 @@ html,
 body {
 	margin: 0;
 	height: 100%;
-	background: var(--bg);
+	background: #000;
 	color: var(--text);
 	font-family: var(--font);
 	overflow: hidden;
 	overscroll-behavior: none;
 	touch-action: manipulation;
+}
+
+body {
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 img,
@@ -44,161 +50,125 @@ select,
 	touch-action: manipulation;
 }
 
+/* Кадр стартует как 16:9. Ширину в диапазоне до 21:9 выставляет stage.js. */
 #app {
-	height: 100vh;
+	width: 1920px;
+	height: 1080px;
+	flex: none;
 	display: flex;
 	flex-direction: column;
+	position: relative;
+	overflow: hidden;
+	background: var(--bg);
+	transform-origin: center center;
 }
 
-.app-header {
-	padding: 16px 24px;
-	border-bottom: 1px solid var(--panel);
-}
-
-.app-header h1 {
-	margin: 0;
-	font-size: 1.4rem;
-	color: var(--accent);
-}
-
-.screen {
+/* Хост стопки. Сами экраны — слои поверх друг друга, а не сменяемые страницы. */
+#screen {
+	position: relative;
 	flex: 1;
 	min-height: 0;
-	padding: 24px;
-	overflow-y: auto;
+	overflow: hidden;
+}
+
+.screen-layer {
+	position: absolute;
+	inset: 0;
 	overscroll-behavior: none;
 	touch-action: manipulation;
+}
+
+.screen-layer.menu-screen {
+	padding: 24px;
+	overflow-y: auto;
+}
+
+.screen-layer.start-screen,
+.screen-layer.battle-screen,
+.screen-layer.editor-screen {
+	padding: 0;
+	overflow: hidden;
+}
+
+/* Нижний экран остаётся в дереве и хранит состояние, но не виден и не ловит ввод. */
+.screen-layer.is-covered {
+	visibility: hidden;
 }
 
 .muted {
 	color: var(--muted);
 }
 
-/* Диорама: сцена занимает всю область под заголовком */
-.screen.battle-screen {
-	position: relative;
-	flex: 1;
-	padding: 0;
-	min-height: 0;
-	height: calc(100vh - 62px);
-	overflow: hidden;
+.settings-language {
+	margin: 0;
 }
+
+.lang-options {
+	display: flex;
+	gap: 8px;
+}
+
+.lang-options .btn {
+	flex: 1;
+}
+
+.settings-audio,
+.settings-graphics {
+	border: 1px solid var(--muted);
+	border-radius: 6px;
+	margin: 8px 0 0;
+	padding: 16px;
+	display: grid;
+	gap: 16px;
+}
+
+.settings-audio legend, .settings-graphics legend { padding: 0 8px; }
+.settings-mute, .settings-toggle { display: flex; align-items: center; gap: 8px; }
+.settings-volume {
+	display: grid;
+	grid-template-columns: 140px minmax(120px, 1fr) 48px;
+	align-items: center;
+	gap: 12px;
+}
+.settings-volume input { width: 100%; accent-color: var(--accent); }
+.settings-volume output { text-align: right; font-variant-numeric: tabular-nums; }
+.settings-audio-note { margin: 0; font-size: 0.85rem; max-width: 440px; }
+
+/* Диорама занимает весь кадр */
 
 .battle-canvas {
 	position: absolute;
 	inset: 0;
 	display: block;
-	cursor: grab;
+	cursor: default;
 	touch-action: none;
 }
 
-.battle-canvas:active {
-	cursor: grabbing;
-}
-
-.hud {
+.battle-health-bars {
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
-	font-size: 14px;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+	overflow: hidden;
 }
 
-.hud button,
-.hud input {
-	pointer-events: auto;
-}
-
-.hud-stats {
+.battle-health-bar {
 	position: absolute;
-	top: 12px;
-	left: 14px;
-	min-width: 170px;
-	line-height: 1.5;
-	color: #f2efe6;
+	width: 52px;
+	height: 11px;
+	transform: translate(-50%, -100%);
+	border: 1px solid #756652;
+	border-radius: 0;
+	background: #160e0e;
+	box-shadow: 0 0 0 1px #100d0b, 0 1px 2px #000c;
+	opacity: 0;
+	overflow: hidden;
 }
 
-/* Строка «подпись — число». Число в фиксированной ширине, чтобы при смене цифр ничего не прыгало. */
-.hud-row {
-	display: flex;
-	justify-content: space-between;
-	gap: 14px;
-}
-
-.hud-num {
-	min-width: 5ch;
-	text-align: right;
-	font-variant-numeric: tabular-nums;
-}
-
-.hud-controls {
+.battle-health-fill {
 	position: absolute;
-	top: 10px;
-	right: 14px;
-	display: flex;
-	gap: 4px;
-}
-
-.hud-controls button {
-	min-width: 36px;
-	height: 30px;
-	padding: 0 8px;
-	border: 1px solid rgba(233, 220, 196, 0.25);
-	border-radius: 4px;
-	background: rgba(31, 26, 22, 0.75);
-	color: var(--text);
-	font: inherit;
-	cursor: pointer;
-}
-
-.hud-controls button:hover {
-	border-color: var(--accent);
-}
-
-.hud-controls button.active {
-	background: var(--accent);
-	color: var(--bg);
-	border-color: var(--accent);
-}
-
-.hud-status {
-	position: absolute;
-	top: 48px;
-	right: 14px;
-	min-width: 300px;
-	color: var(--text);
-}
-
-.hud-timeline {
-	position: absolute;
-	left: 14px;
-	right: 14px;
-	bottom: 34px;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.hud-timeline input {
-	width: 100%;
-	margin: 0;
-	accent-color: var(--accent);
-}
-
-.hud-tick {
-	text-align: right;
-	color: var(--muted);
-	font-variant-numeric: tabular-nums;
-}
-
-.hud-meta {
-	position: absolute;
-	left: 14px;
-	bottom: 10px;
-	display: flex;
-	gap: 16px;
-	color: var(--muted);
-	font-size: 12px;
+	inset: 0 auto 0 0;
+	background: linear-gradient(to bottom, #a33530, #791e24 55%, #50151b);
+	box-shadow: inset 0 1px #cd706533, inset 0 -1px #240b0b;
 }
 
 /* Главный экран: настройки боя */
@@ -208,15 +178,22 @@ select,
 	margin: 0 auto;
 }
 
-.menu-title {
+.menu-bar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
 	margin: 0 0 16px;
+}
+
+.menu-title {
+	margin: 0;
 	font-size: 1.2rem;
 	color: var(--text);
 }
 
 .menu-layout {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 280px;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 16px;
 	align-items: start;
 }
@@ -458,83 +435,13 @@ select,
 	color: var(--accent);
 }
 
-.calc-summary,
-.calc-status {
-	margin: 0;
-	font-size: 13px;
-	color: var(--muted);
-}
-
-.calc-result {
-	margin: 0;
-	color: var(--text);
-	font-weight: 600;
-}
-
-.progress-track {
-	height: 12px;
-	overflow: hidden;
-	background: var(--bg);
-	border: 1px solid rgba(233, 220, 196, 0.15);
-	border-radius: 6px;
-}
-
-.progress-fill {
-	width: 0;
-	height: 100%;
-	background: var(--accent);
-	transition: width 0.1s linear;
-}
-
-/* Стартовый экран загрузки спрайтов: по центру, полоса и подпись */
-.loading {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 16px;
-	height: 100%;
-	min-height: 240px;
-}
-
-.loading-title {
-	margin: 0;
-	font-size: 1.2rem;
-	color: var(--accent);
-}
-
-.loading .progress-track {
-	width: min(420px, 80vw);
-}
-
-.loading-status {
-	margin: 0;
-	color: var(--muted);
-	text-align: center;
-}
-
-.loading.is-error .progress-track {
-	display: none;
-}
-
-.loading.is-error .loading-status {
-	color: #d9664f;
-}
-
 .modal-actions {
 	display: flex;
 	justify-content: flex-end;
 	gap: 8px;
 }
 
-/* Редактор расстановки: поле занимает всю область под заголовком */
-
-.screen.editor-screen {
-	flex: 1 1 0;
-	min-height: 0;
-	padding: 0;
-	overflow: hidden;
-}
+/* Редактор расстановки: поле занимает весь кадр */
 
 .editor {
 	display: flex;

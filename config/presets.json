@@ -1,0 +1,42 @@
+{
+	"warrior": {
+		"code": "w",
+		"color": "#d6b050"
+	},
+	"spearman": {
+		"code": "c",
+		"color": "#4e7a45"
+	},
+	"axeman": {
+		"code": "x",
+		"color": "#c47a32"
+	},
+	"skeleton": {
+		"code": "s",
+		"color": "#d9d4c4"
+	},
+	"archer": {
+		"code": "a",
+		"color": "#6fb35a"
+	},
+	"skeleton_archer": {
+		"code": "b",
+		"color": "#b8c4a0"
+	},
+	"giant": {
+		"code": "z",
+		"color": "#9aa882"
+	},
+	"knight": {
+		"code": "k",
+		"color": "#b9c2cc"
+	},
+	"horse": {
+		"code": "h",
+		"color": "#7a5a3a"
+	},
+	"wyrm": {
+		"code": "v",
+		"color": "#4f6b3a"
+	}
+}

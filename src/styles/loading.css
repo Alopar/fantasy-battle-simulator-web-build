@@ -1,0 +1,16 @@
+/* The startup screen uses the same quiet, monochrome sky as the main menu. */
+.loading { position:absolute; inset:0; display:grid; place-items:center; background:#000; color:#e3e6ed; }
+.loading-stars { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:.6; }
+.loading-content { position:relative; display:flex; flex-direction:column; align-items:center; width:520px; max-width:calc(100% - 80px); text-align:center; }
+.loading-sigil { font:60px/1 var(--k-font-display); color:#8999b3; margin-bottom:30px; text-shadow:0 0 25px #6b8cbe66; animation:loading-breathe 3s ease-in-out infinite; }
+.loading-brand { margin:0 0 54px; font:32px/1.3 var(--k-font-display); letter-spacing:.06em; color:#d4dce9; }
+.loading-progress-heading { display:flex; justify-content:space-between; align-items:baseline; gap:24px; width:100%; margin-bottom:14px; }
+.loading-title { margin:0; color:#aebbd0; font:18px/1.4 var(--k-font-ui); letter-spacing:.1em; }
+.loading-percent { color:#d4dce9; font:18px/1.4 var(--k-font-ui); font-variant-numeric:tabular-nums; }
+.loading .k-progress { width:100%; }
+.loading-status { margin:20px 0 0; width:100%; min-height:48px; color:#8390a5; font:16px/1.5 var(--k-font-ui); overflow-wrap:anywhere; }
+.loading.is-error .k-progress,.loading.is-error .loading-percent { display:none; }
+.loading.is-error .loading-sigil { animation:none; color:#c29898; }
+.loading.is-error .loading-status { color:#d5a1a1; }
+@keyframes loading-breathe { 0%,100% { opacity:.45; } 50% { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .loading-sigil { animation:none; } }

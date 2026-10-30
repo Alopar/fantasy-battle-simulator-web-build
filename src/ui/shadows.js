@@ -9,10 +9,11 @@
  */
 
 import * as THREE from '../vendor/three.module.js';
+import { addAtmosphere } from './atmosphere.js';
 import { UNIT_TYPE_LIST } from '../data/units.js';
 
 /** Радиус пятна обычного юнита поперёк поля, в клетках. Дальше радиус умножается на масштаб типа. */
-const BASE_RADIUS = 0.3;
+const BASE_RADIUS = 0.225;
 /** Во сколько раз пятно шире по горизонтали поля (ось x), чем поперёк. */
 const HORIZONTAL_STRETCH = 2;
 /** Высота пятна над полем. Поле на y = 0, небольшой подъём убирает мерцание. */
@@ -116,6 +117,7 @@ export function createUnitShadows(unitTypes) {
 		depthWrite: false,
 		side: THREE.DoubleSide,
 	});
+	addAtmosphere(material, 'modelViewMatrix * vec4(world, 1.0)', true);
 
 	const mesh = new THREE.Mesh(geometry, material);
 	mesh.frustumCulled = false;
@@ -126,7 +128,8 @@ export function createUnitShadows(unitTypes) {
 	const update = (frame) => {
 		for (let i = 0; i < n; i++) {
 			// Всадник в седле не рисуется отдельно, его тень лежит под лошадью.
-			aDiam.array[i] = frame.alive[i] && !frame.mounted[i] ? diameters[i] : 0;
+			const deathFade = frame.dying?.[i] ? 1 - frame.deathProgress[i] : 1;
+			aDiam.array[i] = (frame.alive[i] || frame.dying?.[i]) && !frame.mounted[i] ? diameters[i] * deathFade : 0;
 			aCenter.array[i * 2] = frame.x[i];
 			aCenter.array[i * 2 + 1] = frame.z[i];
 		}

@@ -9,16 +9,15 @@
 
 import { CORPSE_STRIDE } from './battle.js';
 import { hashUnit } from './hash.js';
-import { CORPSE_MARGIN } from '../data/corpses.js';
+import { CORPSE_MARGIN, DEATH_TICKS } from '../data/corpses.js';
 import { footprintOf, UNIT_TYPE_LIST } from '../data/units.js';
 
 /**
  * @typedef {object} Corpses
  * @property {number} count Всего трупов за бой.
  * @property {Int32Array} visibleBy visibleBy[k] — сколько трупов видно на целом тике k. Юнит, погибший на тике j,
- *   уже не живой на тике j + 1, поэтому его труп виден с тика j + 1 (как пропадает сам юнит).
+ *   уже мёртв во время перехода, а неподвижный труп виден с тика j + DEATH_TICKS.
  * @property {Uint8Array} types Индекс типа каждого трупа в UNIT_TYPE_LIST.
- * @property {Uint8Array} variants Набор спрайтов каждого трупа: тот же, что был у погибшего юнита.
  * @property {Float32Array} x Координата x каждого трупа, в клетках.
  * @property {Float32Array} z Координата z каждого трупа, в клетках.
  * @property {Uint8Array} flip 0 — спрайт как нарисован, 1 — отражён по горизонтали, голова в другую сторону.
@@ -29,17 +28,17 @@ import { footprintOf, UNIT_TYPE_LIST } from '../data/units.js';
  * @returns {Corpses}
  */
 export function buildCorpses(record) {
-	const { corpses: data, unitTypes, unitVariants, width, tickCount } = record;
+	const { corpses: data, unitTypes, width, tickCount } = record;
 	const count = data.length / CORPSE_STRIDE;
 
 	const visibleBy = new Int32Array(tickCount + 1);
 	for (let p = 0; p < count; p++) {
-		visibleBy[data[p * CORPSE_STRIDE + 2] + 1]++;
+		const visibleTick = data[p * CORPSE_STRIDE + 2] + DEATH_TICKS;
+		if (visibleTick <= tickCount) visibleBy[visibleTick]++;
 	}
 	for (let k = 1; k <= tickCount; k++) visibleBy[k] += visibleBy[k - 1];
 
 	const types = new Uint8Array(count);
-	const variants = new Uint8Array(count);
 	const x = new Float32Array(count);
 	const z = new Float32Array(count);
 	const flip = new Uint8Array(count);
@@ -47,7 +46,6 @@ export function buildCorpses(record) {
 		const at = p * CORPSE_STRIDE;
 		const cell = data[at + 1];
 		types[p] = unitTypes[data[at]];
-		variants[p] = unitVariants[data[at]];
 		// Труп гиганта или титана лежит по всему квадрату от якоря, поэтому разброс берётся по его стороне.
 		const size = footprintOf(UNIT_TYPE_LIST[types[p]]);
 		const span = size - 2 * CORPSE_MARGIN;
@@ -56,5 +54,5 @@ export function buildCorpses(record) {
 		flip[p] = hashUnit(p, 0x6f41) < 0.5 ? 0 : 1;
 	}
 
-	return { count, visibleBy, types, variants, x, z, flip };
+	return { count, visibleBy, types, x, z, flip };
 }

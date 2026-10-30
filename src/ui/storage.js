@@ -4,6 +4,7 @@
  */
 
 import { createDefaultPreset, presetFromJson, presetToJson } from '../core/preset.js';
+import { t } from '../i18n/index.js';
 
 const STORAGE_KEY = 'fantasy-battle-simulator.presets.v1';
 
@@ -55,6 +56,6 @@ export function savePresets(presets) {
 	try {
 		localStorage.setItem(STORAGE_KEY, data);
 	} catch (error) {
-		throw new Error(`Не удалось сохранить пресеты в браузере: ${error instanceof Error ? error.message : error}`);
+		throw new Error(t('error.savePresets', { message: error instanceof Error ? error.message : String(error) }));
 	}
 }

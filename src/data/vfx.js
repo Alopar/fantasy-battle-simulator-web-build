@@ -1,9 +1,10 @@
 /**
  * Параметры визуальных эффектов (VFX). Чистые данные, без логики.
  *
- * Визуальный эффект возникает из события боя: смерть юнита (вид зависит от body юнита) или падение
- * промахнувшейся стрелы (земля). Попадание, которое юнит пережил, частиц не даёт.
- * На расчёт боя не влияет.
+ * Визуальный эффект возникает из события боя: смерть юнита (вид зависит от body юнита), дыхание
+ * или падение промахнувшейся стрелы (земля). Попадание, которое юнит пережил, частиц не даёт.
+ * Периодический урон, в том числе яд в начале хода, частиц не даёт: в проигрывании остаётся
+ * только цветовая вспышка. На расчёт боя не влияет.
  *
  * Единицы: время в тиках, расстояние в клетках, гравитация в клетках за тик².
  * VFX_SPEED ускоряет проигрывание: та же картина занимает вдвое меньше тиков.
@@ -14,12 +15,16 @@ export const VFX_SPEED = 2;
 
 /** Форма частицы. Рисуется в ui/vfx.js. */
 export const SHAPE_DROP = 0;
-/** Осколок кости: плоский квадратик. */
+/** Осколок кости: неровный вытянутый спрайт. */
 export const SHAPE_CHIP = 1;
-/** Комок земли: кубик. */
+/** Комок земли: рваная пылевая частица. */
 export const SHAPE_CLOD = 2;
-/** Пыльный круг на земле. */
+/** Пыльный след на земле. */
 export const SHAPE_DISC = 3;
+export const SHAPE_SMOKE = 4;
+export const SHAPE_WISP = 5;
+export const SHAPE_SPLAT = 6;
+export const SHAPE_LEAF = 7;
 
 /** Виды ударов, индексы в IMPACT_EMITTERS. */
 export const IMPACT_FLESH = 0;
@@ -27,21 +32,23 @@ export const IMPACT_BONE = 1;
 export const IMPACT_GROUND = 2;
 /** Зомби: зелёная кровь, капли как у живых. */
 export const IMPACT_ZOMBIE = 3;
-/** Яд, тик отравления: редкие зелёные капли, которые стекают с тела. Без брызг крови. */
-export const IMPACT_POISON_DRIP = 4;
-/** Струя дыхания из пасти: зелёные брызги, летящие к врагу. */
-export const IMPACT_BREATH_MOUTH = 5;
-/** Облако дыхания на клетке врага: медленно растущие ядовитые клубы, которые держатся в воздухе. */
-export const IMPACT_BREATH_CLOUD = 6;
+/** Направленная волна ядовитого дыхания. */
+export const IMPACT_BREATH_CLOUD = 4;
+export const IMPACT_LEAVES = 5;
 
-/**
- * Высота пасти над землёй в долях масштаба юнита (scale). Точка струи дыхания.
- * Для вирма scale 3.6, пасть на высоте около 2.2 клетки.
- */
-export const BREATH_MOUTH_HEIGHT = 0.6;
-
-/** Высота облака над клеткой врага, в клетках. */
-export const BREATH_TARGET_HEIGHT = 0.45;
+/** Параметры волны: времена до применения VFX_SPEED, размеры в клетках. */
+export const BREATH_WAVE = {
+	count: 30,
+	interval: 0.065,
+	life: [4.4, 6.2],
+	travel: 1.5,
+	travelPerCell: 0.22,
+	size: [0.16, 0.32],
+	opacity: 0.85,
+	height: 0.24,
+	thickness: 0.12,
+	colors: [0x94cb27, 0xb5e63d, 0x70a51c, 0xd0ed66],
+};
 
 /** Тип тела (поле body в data/units.js) -> вид удара. */
 export const IMPACT_BY_BODY = {
@@ -61,7 +68,7 @@ export const GROUND_IMPACT_HEIGHT = 0.02;
  * @property {[number, number]} speed Горизонтальная скорость, клеток за тик.
  * @property {[number, number]} lift Начальная скорость вверх, клеток за тик.
  * @property {number} gravity Ускорение вниз, клеток за тик². 0 — частица не падает и не останавливается на земле, летит с lift по прямой.
- * @property {[number, number]} size Размер: радиус для капель и кругов, половина стороны для кубиков и осколков.
+ * @property {[number, number]} size Половина размера текстурной частицы в клетках.
  * @property {number[]} colors Цвета (0xRRGGBB), выбираются случайно.
  * @property {boolean} grow Размер растёт за время жизни.
  */
@@ -75,17 +82,17 @@ export const IMPACT_EMITTERS = [
 	[
 		{
 			shape: SHAPE_DROP,
-			count: 7,
+			count: 18,
 			life: 3,
 			speed: [0.12, 0.3],
 			lift: [0.9, 1.25],
 			gravity: 2.4,
-			size: [0.03, 0.045],
+			size: [0.018, 0.038],
 			colors: [0x8e1212, 0xb31d1d, 0x6e0c0c],
 			grow: false,
 		},
 	],
-	// Скелет: серо-белые осколки-квадратики, немного крупнее капель и кувыркаются.
+	// Скелет: серо-белые неровные осколки, немного крупнее капель и кувыркаются.
 	[
 		{
 			shape: SHAPE_CHIP,
@@ -117,56 +124,22 @@ export const IMPACT_EMITTERS = [
 	[
 		{
 			shape: SHAPE_DROP,
-			count: 7,
+			count: 18,
 			life: 3,
 			speed: [0.12, 0.3],
 			lift: [0.9, 1.25],
 			gravity: 2.4,
-			size: [0.03, 0.045],
+			size: [0.018, 0.038],
 			colors: [0x5a8f1e, 0x6fa82a, 0x3f6b12],
 			grow: false,
 		},
 	],
-	// Яд: одна-две зелёные капли, которые падают с тела. Тик отравления даёт такую каплю.
-	[
-		{
-			shape: SHAPE_DROP,
-			count: 2,
-			life: 3,
-			speed: [0.02, 0.06],
-			lift: [0.2, 0.4],
-			gravity: 1.2,
-			size: [0.025, 0.035],
-			colors: [0x6aa82a, 0x8fd13a, 0x4f8a1c],
-			grow: false,
-		},
-	],
-	// Дыхание, пасть: зелёные брызги летят вперёд от пасти и быстро гаснут.
-	[
-		{
-			shape: SHAPE_DROP,
-			count: 8,
-			life: 4,
-			speed: [0.2, 0.42],
-			lift: [0.05, 0.22],
-			gravity: 0.5,
-			size: [0.04, 0.065],
-			colors: [0x7fc031, 0x9be04a, 0x5b9a22, 0xc7e86b],
-			grow: false,
-		},
-	],
-	// Дыхание, облако: клубы растут и висят над клеткой врага, медленно уплывая в стороны.
-	[
-		{
-			shape: SHAPE_DROP,
-			count: 14,
-			life: 12,
-			speed: [0.03, 0.12],
-			lift: [0.01, 0.06],
-			gravity: 0,
-			size: [0.12, 0.22],
-			colors: [0x7fc031, 0x6aa82a, 0x9be04a, 0x4f8a1c],
-			grow: true,
-		},
-	],
+	// Волна дыхания выпускается направленно в core/vfx.js по BREATH_WAVE.
+	[],
+	// Небольшой всполох листьев при мгновенном сносе дерева.
+	[{
+		shape: SHAPE_LEAF, count: 22, life: 2.4,
+		speed: [0.25, 0.75], lift: [0.4, 1.1], gravity: 1.6,
+		size: [0.045, 0.09], colors: [0x769b36, 0x9fb94b, 0x426827, 0xc2bc65], grow: false,
+	}],
 ];

@@ -1,0 +1,32 @@
+{
+	"objects": [
+		{
+			"id": "pine",
+			"name": {
+				"ru": "Ель",
+				"en": "Pine"
+			},
+			"description": {
+				"ru": "Малое дерево. Не ходит и не атакует. Юнит на целую клетку или несколько клеток с чертой «Джаггернаут» сносит его при движении.",
+				"en": "A small tree. Does not move or attack. A Juggernaut occupying a whole cell or multiple cells destroys it when moving through."
+			},
+			"body": "wood",
+			"volume": 1,
+			"scale": 2
+		},
+		{
+			"id": "oak",
+			"name": {
+				"ru": "Дуб",
+				"en": "Oak"
+			},
+			"description": {
+				"ru": "Большое дерево. Занимает клетку целиком, не ходит, не атакует и не умирает.",
+				"en": "A large tree. It fills the whole cell, and does not move, attack, or die."
+			},
+			"body": "wood",
+			"volume": 3,
+			"scale": 3.6
+		}
+	]
+}

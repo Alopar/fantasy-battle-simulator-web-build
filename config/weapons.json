@@ -1,0 +1,183 @@
+{
+	"weapons": [
+		{
+			"id": "sword",
+			"name": {
+				"ru": "Меч",
+				"en": "Sword"
+			},
+			"description": {
+				"ru": "Удар мечом по врагу в соседней клетке.",
+				"en": "A sword strike against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 4,
+			"damageMax": 7,
+			"damageType": "slashing",
+			"attackTurns": 1
+		},
+		{
+			"id": "spear",
+			"name": {
+				"ru": "Копьё",
+				"en": "Spear"
+			},
+			"description": {
+				"ru": "Удар копьём по врагу в соседней клетке.",
+				"en": "A spear thrust against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 4,
+			"damageMax": 7,
+			"damageType": "piercing",
+			"attackTurns": 1
+		},
+		{
+			"id": "axe",
+			"name": {
+				"ru": "Секира",
+				"en": "Axe"
+			},
+			"description": {
+				"ru": "Удар секирой по врагу в соседней клетке.",
+				"en": "An axe blow against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 4,
+			"damageMax": 7,
+			"damageType": "slashing",
+			"attackTurns": 1
+		},
+		{
+			"id": "skeleton_blade",
+			"name": {
+				"ru": "Клинок скелета",
+				"en": "Skeleton blade"
+			},
+			"description": {
+				"ru": "Удар клинком по врагу в соседней клетке.",
+				"en": "A blade strike against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 3,
+			"damageMax": 6,
+			"damageType": "slashing",
+			"attackTurns": 1
+		},
+		{
+			"id": "knife",
+			"name": {
+				"ru": "Нож",
+				"en": "Knife"
+			},
+			"description": {
+				"ru": "Короткий удар, когда враг стоит вплотную.",
+				"en": "A short strike when an enemy stands adjacent."
+			},
+			"kind": "melee",
+			"damageMin": 2,
+			"damageMax": 4,
+			"damageType": "piercing",
+			"attackTurns": 1
+		},
+		{
+			"id": "bow",
+			"name": {
+				"ru": "Лук",
+				"en": "Bow"
+			},
+			"description": {
+				"ru": "Выстрел по врагу в пределах дальности. Вплотную лучник не стреляет.",
+				"en": "A shot at an enemy within range. An archer does not shoot when adjacent."
+			},
+			"kind": "ranged",
+			"damageMin": 3,
+			"damageMax": 5,
+			"damageType": "piercing",
+			"attackTurns": 3,
+			"range": 20,
+			"ammo": 10
+		},
+		{
+			"id": "smash",
+			"name": {
+				"ru": "Удар",
+				"en": "Smash"
+			},
+			"description": {
+				"ru": "Тяжёлый удар великана по врагу в соседней клетке.",
+				"en": "A goliath's heavy blow against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 9,
+			"damageMax": 14,
+			"damageType": "bludgeoning",
+			"attackTurns": 1
+		},
+		{
+			"id": "knight_sword",
+			"name": {
+				"ru": "Меч рыцаря",
+				"en": "Knight sword"
+			},
+			"description": {
+				"ru": "Удар мечом рыцаря. В седле бьёт этим оружием лошадь.",
+				"en": "The knight's sword. In the saddle the horse strikes with it."
+			},
+			"kind": "melee",
+			"damageMin": 5,
+			"damageMax": 8,
+			"damageType": "slashing",
+			"attackTurns": 1
+		},
+		{
+			"id": "teeth",
+			"name": {
+				"ru": "Зубы",
+				"en": "Teeth"
+			},
+			"description": {
+				"ru": "Тяжёлый укус по врагу в соседней клетке.",
+				"en": "A heavy bite against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 10,
+			"damageMax": 14,
+			"damageType": "piercing",
+			"attackTurns": 1
+		},
+		{
+			"id": "claws",
+			"name": {
+				"ru": "Когти",
+				"en": "Claws"
+			},
+			"description": {
+				"ru": "Быстрые удары по соседу, слабее зубов.",
+				"en": "Fast strikes against a neighbour, lighter than the teeth."
+			},
+			"kind": "melee",
+			"damageMin": 3,
+			"damageMax": 5,
+			"damageType": "slashing",
+			"attackTurns": 1
+		},
+		{
+			"id": "breath",
+			"name": {
+				"ru": "Дыхание",
+				"en": "Breath"
+			},
+			"description": {
+				"ru": "Три смежные клетки: основная и клетки справа и слева от неё. Ядовитый урон и отравление получают все бойцы на них, свои и чужие.",
+				"en": "Three adjacent cells: the main one and the cells to its right and left. Poison damage and poisoning hit every fighter there, friend and foe."
+			},
+			"kind": "breath",
+			"damageMin": 3,
+			"damageMax": 5,
+			"damageType": "poison",
+			"attackTurns": 3,
+			"effects": ["poison:10"]
+		}
+	]
+}

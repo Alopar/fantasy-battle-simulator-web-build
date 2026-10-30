@@ -256,6 +256,20 @@ export class Grid {
 	}
 
 	/**
+	 * Убирает малое нейтральное дерево, сохраняя бойцов и владельца клетки.
+	 * Вызывающий проверяет, что указанный слот принадлежит дереву.
+	 * @param {number} cell
+	 * @param {number} slot
+	 */
+	removeNeutral(cell, slot) {
+		if (slot < 0 || slot >= MAX_UNITS_PER_CELL || this.slots[cell * MAX_UNITS_PER_CELL + slot] < 0
+			|| this.neutral[cell] === 0 || this.full[cell]) throw new Error('Нет малого дерева в слоте');
+		this.slots[cell * MAX_UNITS_PER_CELL + slot] = -1;
+		this.used[cell]--;
+		this.neutral[cell]--;
+	}
+
+	/**
 	 * Убирает бойца из слота клетки. FULL_SLOT освобождает клетку целиком. Деревья не убираются.
 	 * Сторона клетки сбрасывается, когда в ней не осталось бойцов (деревья её не задают).
 	 * @param {number} cell
