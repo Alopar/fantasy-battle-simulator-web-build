@@ -1,3 +1,5 @@
+import { presentationTimeline } from '../core/presentation-time.js';
+import { isEffectActive } from '../data/effects.js';
 import { UNIT_TYPE_LIST, footprintOf } from '../data/units.js';
 
 /** Stable record order; mounted riders use the mount's ground footprint, as hover bars do. */
@@ -25,24 +27,26 @@ export function createEffectHistory(record) {
 		if (!index) {
 			index = new Map();
 			const changes = record.effectChanges ?? [];
+			const times = presentationTimeline(record).effectTime;
 			for (let at = 0; at < changes.length; at += 4) {
 				const [time, u, effect, value] = changes.subarray(at, at + 4);
 				if (!index.has(u)) index.set(u, new Map());
 				const effects = index.get(u);
 				if (!effects.has(effect)) effects.set(effect, []);
-				effects.get(effect).push({ time, value });
+				effects.get(effect).push({ time: times[at / 4] ?? time, value });
 			}
+			for (const effects of index.values()) for (const history of effects.values()) history.sort((a,b) => a.time - b.time);
 		}
 		const active = [];
 		for (const [effect, history] of index.get(unit) ?? []) {
 			let lo = 0, hi = history.length;
 			while (lo < hi) {
 				const mid = (lo + hi) >>> 1;
-				if (history[mid].time < tick) lo = mid + 1;
+				if (history[mid].time <= tick) lo = mid + 1;
 				else hi = mid;
 			}
 			const value = lo ? history[lo - 1].value : 0;
-			if (value > 0) active.push({ effect, value });
+			if (isEffectActive(value)) active.push({ effect, value });
 		}
 		return active;
 	};

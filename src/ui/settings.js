@@ -2,6 +2,7 @@
  * Окно настроек: язык, seed боя, графика и звуковой микшер.
  */
 
+import { bindFullscreen } from './fullscreen.js';
 import { mountToolkit } from './toolkit/index.js';
 import { bindLocale, getLocale, setLocale } from '../i18n/index.js';
 import { AUDIO_CHANNELS, getAudioSettings, setAudioSetting, subscribeAudio } from '../audio/index.js';
@@ -30,6 +31,7 @@ export function openSettings(options = {}) {
 				<button type="button" class="k-btn" data-k-id="button" data-k-variant="none" data-locale="ru">Русский</button>
 				<button type="button" class="k-btn" data-k-id="button" data-k-variant="none" data-locale="en">English</button>
 			</div>
+
 			<fieldset class="settings-generation">
 				<legend data-i18n="settings.generation"></legend>
 				<label class="settings-seed-label" for="settings-seed" data-i18n="settings.seed"></label>
@@ -42,6 +44,11 @@ export function openSettings(options = {}) {
 			</fieldset>
 			</section>
 			<section class="settings-panel" id="settings-panel-graphics" role="tabpanel" aria-labelledby="settings-tab-graphics" hidden>
+			<fieldset class="settings-graphics settings-screen">
+				<legend data-i18n="settings.screen"></legend>
+			<button type="button" class="k-checkbox settings-toggle" data-k-id="checkbox" role="checkbox" aria-checked="false" data-action="fullscreen"><span class="k-check" aria-hidden="true"></span><span class="k-checkbox-caption" data-i18n="settings.fullscreen"></span></button>
+			<p class="settings-fullscreen-error" data-fullscreen-error role="status" hidden></p>
+			</fieldset>
 			<fieldset class="settings-graphics">
 				<legend data-i18n="settings.graphics"></legend>
 				<button type="button" class="k-checkbox settings-toggle" data-k-id="checkbox" role="checkbox" aria-checked="false" data-graphics="showGrass"><span class="k-check" aria-hidden="true"></span><span class="k-checkbox-caption" data-i18n="settings.showGrass"></span></button>
@@ -77,6 +84,9 @@ export function openSettings(options = {}) {
 		</div>`;
 	(document.getElementById('app') ?? document.body).appendChild(overlay);
 	const toolkit = mountToolkit(overlay);
+	const fullscreen = bindFullscreen(overlay.querySelector('[data-action="fullscreen"]'), {
+		checkbox: true, errorElement: overlay.querySelector('[data-fullscreen-error]'),
+	});
 	const tabs = [...overlay.querySelectorAll('[role="tab"]')];
 	const selectSection = (section) => {
 		for (const tab of tabs) {
@@ -102,6 +112,7 @@ export function openSettings(options = {}) {
 
 	const markCurrent = () => {
 		saveSeed();
+		fullscreen.refresh();
 		const current = getLocale();
 		overlay.querySelectorAll('[data-locale]').forEach((button) => {
 			button.classList.toggle('active', button.dataset.locale === current);
@@ -157,6 +168,7 @@ export function openSettings(options = {}) {
 		unsubscribe();
 		unsubscribeAudio();
 		unsubscribeGraphics();
+		fullscreen.dispose();
 		seedInput.removeEventListener('input', saveSeed);
 		overlay.removeEventListener('k-change', onChange);
 		toolkit.dispose();

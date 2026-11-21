@@ -14,7 +14,8 @@
 			"damageMin": 4,
 			"damageMax": 7,
 			"damageType": "slashing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "sword"
 		},
 		{
 			"id": "spear",
@@ -30,7 +31,8 @@
 			"damageMin": 4,
 			"damageMax": 7,
 			"damageType": "piercing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "spear"
 		},
 		{
 			"id": "axe",
@@ -46,7 +48,8 @@
 			"damageMin": 4,
 			"damageMax": 7,
 			"damageType": "slashing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "axe"
 		},
 		{
 			"id": "skeleton_blade",
@@ -62,7 +65,8 @@
 			"damageMin": 3,
 			"damageMax": 6,
 			"damageType": "slashing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "sword"
 		},
 		{
 			"id": "knife",
@@ -78,7 +82,8 @@
 			"damageMin": 2,
 			"damageMax": 4,
 			"damageType": "piercing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "knife"
 		},
 		{
 			"id": "bow",
@@ -96,7 +101,8 @@
 			"damageType": "piercing",
 			"attackTurns": 3,
 			"range": 20,
-			"ammo": 10
+			"ammo": 10,
+			"type": "bow"
 		},
 		{
 			"id": "smash",
@@ -112,7 +118,8 @@
 			"damageMin": 9,
 			"damageMax": 14,
 			"damageType": "bludgeoning",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "fist"
 		},
 		{
 			"id": "knight_sword",
@@ -128,7 +135,8 @@
 			"damageMin": 5,
 			"damageMax": 8,
 			"damageType": "slashing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "sword"
 		},
 		{
 			"id": "teeth",
@@ -144,7 +152,8 @@
 			"damageMin": 10,
 			"damageMax": 14,
 			"damageType": "piercing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "bite"
 		},
 		{
 			"id": "claws",
@@ -160,24 +169,95 @@
 			"damageMin": 3,
 			"damageMax": 5,
 			"damageType": "slashing",
-			"attackTurns": 1
+			"attackTurns": 1,
+			"type": "claws"
 		},
 		{
 			"id": "breath",
 			"name": {
-				"ru": "Дыхание",
-				"en": "Breath"
+				"ru": "Ядовитое дыхание",
+				"en": "Poison Breath"
 			},
 			"description": {
-				"ru": "Три смежные клетки: основная и клетки справа и слева от неё. Ядовитый урон и отравление получают все бойцы на них, свои и чужие.",
-				"en": "Three adjacent cells: the main one and the cells to its right and left. Poison damage and poisoning hit every fighter there, friend and foe."
+				"ru": "Конус 45° дальностью 3 клетки. Ядовитый урон и отравление получают все бойцы на них, свои и чужие.",
+				"en": "A 45° cone reaching 3 cells. Poison damage and poisoning hit every fighter there, friend and foe."
 			},
 			"kind": "breath",
+			"angle": 45,
+			"range": 4,
 			"damageMin": 3,
 			"damageMax": 5,
 			"damageType": "poison",
 			"attackTurns": 3,
-			"effects": ["poison:10"]
+			"effects": [
+				"poison:10"
+			],
+			"type": "breath"
+		},
+		{
+			"id": "dagger",
+			"name": { "ru": "Кинжал", "en": "Dagger" },
+			"description": {
+				"ru": "Обычный кинжал для удара по врагу в соседней клетке.",
+				"en": "An ordinary dagger for striking an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 2,
+			"damageMax": 4,
+			"damageType": "piercing",
+			"attackTurns": 1,
+			"type": "knife"
+		},
+		{
+			"id": "fire_breath",
+			"name": { "ru": "Огненное дыхание", "en": "Fire Breath" },
+			"description": {
+				"ru": "Конус 15° дальностью 2 клетки. Наносит огненный урон своим и чужим и накладывает горение на 10 ходов.",
+				"en": "A 15° cone reaching 2 cells. Deals fire damage to friend and foe and applies burning for 10 turns."
+			},
+			"kind": "breath",
+			"type": "breath",
+			"angle": 15,
+			"range": 2,
+			"damageMin": 5,
+			"damageMax": 10,
+			"damageType": "fire",
+			"attackTurns": 1,
+			"effects": ["burning:10"]
+		},
+		{
+			"id": "fire_touch",
+			"name": {
+				"ru": "Огненное касание",
+				"en": "Fiery Touch"
+			},
+			"description": {
+				"ru": "Касание пламенем врага в соседней клетке.",
+				"en": "A touch of flame against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 5,
+			"damageMax": 10,
+			"damageType": "fire",
+			"attackTurns": 1,
+			"type": "fist"
+		},
+		{
+			"id": "scarlet_scepter",
+			"name": {
+				"ru": "Алый скипетр",
+				"en": "Scarlet Scepter"
+			},
+			"description": {
+				"ru": "Удар золотым скипетром по врагу в соседней клетке.",
+				"en": "A golden scepter strike against an enemy in an adjacent cell."
+			},
+			"kind": "melee",
+			"damageMin": 2,
+			"damageMax": 4,
+			"damageType": "bludgeoning",
+			"attackTurns": 1,
+			"type": "club"
 		}
 	]
 }

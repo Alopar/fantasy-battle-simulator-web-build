@@ -1,5 +1,5 @@
 /* Replay controls stay at the edges; the battlefield remains a pointer-transparent center. */
-.hud { position:absolute; inset:0; pointer-events:none; color:#e4e8ef; font-size:18px; }
+.hud { position:absolute; z-index:5; inset:0; pointer-events:none; color:#e4e8ef; font-size:18px; }
 .hud svg { width:22px; height:22px; flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
 .hud-glass { background:linear-gradient(135deg,#10151be6,#080c11eb); border:1px solid #b9cbe329; box-shadow:0 12px 40px #0005; backdrop-filter:blur(12px); }
 .hud-topbar { position:absolute; inset:12px 32px auto; display:flex; align-items:start; }
@@ -27,3 +27,37 @@
 .hud-stats { display:flex; justify-content:space-between; align-items:center; padding:6px 16px; color:#9daac0; font:16px/1.5 var(--k-font-ui); pointer-events:none; }
 .hud-stats .hud-num { display:inline-block; min-width:3ch; text-align:right; }
 .hud button:focus-visible,.hud summary:focus-visible { outline:1px solid #d5dfef; outline-offset:4px; }
+
+.hud-battle-notices { position:absolute; top:78px; left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:10px; width:min(866px,calc(100% - 32px)); }
+.hud-world-effect,.hud-plan-activations { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; max-width:100%; }
+.hud-world-effect { pointer-events:auto; }
+.hud-plan-activations { width:100%; }
+.hud-plan-activations:empty { display:none; }
+.hud-plan-card {
+ --k-border-top:1px; --k-border-right:1px; --k-border-bottom:1px; --k-border-left:1px;
+ --hud-plan-side:#b4cee2;
+ display:grid; grid-template-columns:52px minmax(0,1fr); align-items:center; gap:12px;
+ width:min(410px,100%); padding:10px 14px 11px; color:#edf2f7;
+ background:linear-gradient(105deg,#233543fa,#0d151ef7 74%);
+ box-shadow:0 7px 24px #05080eb8;
+}
+.hud-plan-card::before { opacity:.54; }
+.hud-plan-card[data-plan-side="1"] { --hud-plan-side:#e1b2ad; background:linear-gradient(105deg,#3b2a35fa,#131620f7 74%); }
+.hud-plan-icon { display:grid; place-items:center; width:52px; height:52px; border:1px solid #9fb6ca63; background:radial-gradient(ellipse,#536d7e69,#111b25b0); }
+.hud-plan-icon img { display:block; width:72%; height:72%; object-fit:contain; }
+.hud-plan-card[data-plan-kind="edict"] .hud-plan-icon { border-color:#d0a0709c; background:#201916; }
+.hud-plan-card[data-plan-kind="edict"] .hud-plan-icon img { width:100%; height:100%; object-fit:cover; }
+.hud-plan-copy { display:grid; gap:3px; min-width:0; }
+.hud-plan-byline { color:var(--hud-plan-side); font:500 15px/1.2 var(--k-font-ui); }
+.hud-plan-title { font:normal 24px/1.1 var(--k-font-display); }
+.hud-plan-summary { color:#becbd7; font:400 16px/1.25 var(--k-font-ui); }
+@media (prefers-reduced-motion:no-preference) {
+ .hud-plan-card { animation:hud-plan-appear .2s ease-out both; }
+ @keyframes hud-plan-appear { from { opacity:0; transform:translateY(-5px); } }
+}
+.hud-effect-icon { display:block; width:52px; height:52px; padding:3px; border:1px solid #c7945159; border-radius:4px; background:linear-gradient(145deg,#20232bed,#080c11f5); box-shadow:0 4px 16px #0007,inset 0 0 0 1px #ffffff08; cursor:pointer; transition:border-color .15s,box-shadow .15s; }
+.hud-effect-icon img { display:block; width:100%; height:100%; object-fit:cover; border-radius:2px; pointer-events:none; }
+.hud-effect-icon:hover { border-color:#eac28c; box-shadow:0 4px 20px #0008,0 0 12px #d8813229; }
+/* Reuse trait/stat dialog visuals; native dialog only needs viewport placement. */
+.hud .hud-effect-dialog { position:fixed; inset:0; margin:auto; box-sizing:border-box; pointer-events:auto; color:inherit; }
+.hud-effect-dialog::backdrop { background:#02040970; backdrop-filter:blur(6px); }

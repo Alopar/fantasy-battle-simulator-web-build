@@ -1,0 +1,23 @@
+{
+  "battlefieldEffects": [
+    {
+      "name": {
+        "ru": "Огненный шторм",
+        "en": "Fire Storm"
+      },
+      "description": {
+        "ru": "До конца боя в начале каждого следующего хода наносит 0–3 огненного урона всем живым бойцам обеих сторон, включая призванных существ. Каждый ход с шансом 5% накладывает горение на 10 ходов. Обходит броню и уклонение. Сопротивление и иммунитет учитываются. Шторм можно вызвать один раз за бой.",
+        "en": "Until the battle ends, deals 0–3 fire damage to all living combatants on both sides, including summoned creatures, at the start of every following turn. Each turn has a 5% chance to apply burning for 10 turns. Bypasses armor and avoidance. Resistance and immunity still apply. Fire Storm can be invoked once per battle."
+      },
+      "damageMin": 0,
+      "damageMax": 3,
+      "unitEffect": { "id": "burning", "chance": 5, "amount": 10 },
+      "damageType": "fire",
+      "id": "fire_storm",
+      "system": "periodic_damage",
+      "lifetime": "battle",
+      "visual": "fire_storm",
+      "icon": "assets/ui/spells/fire_storm.webp"
+    }
+  ]
+}

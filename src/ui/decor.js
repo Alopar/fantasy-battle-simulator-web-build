@@ -1,3 +1,4 @@
+import { createPlantMap, planShrubPositions } from '../core/plants.js';
 /**
  * Декор поля: кусты стоят билбордами.
  * Картинки берутся из assets/decor/ (см. decorAssets.js), здесь только расстановка.
@@ -8,11 +9,14 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { addAtmosphere } from './atmosphere.js';
+import { addSpriteLighting } from './spriteLighting.js';
+import { createDecorShadows, createDecorShadowTexture } from './decorShadows.js';
 import { MAX_HEIGHT, MAX_WIDTH } from '../core/preset.js';
 import { createRng } from '../core/rng.js';
 import { hashUnit } from '../core/hash.js';
 import { SPRITE_WORLD_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT, drawUnitIcon } from './sprites.js';
 import { UNIT_TYPE_LIST } from '../data/units.js';
+import { TREE_SMALL_TYPES, TREE_OLD_SHARE, LANDSCAPE_TREE_TYPES } from '../data/trees.js';
 import { getShrubAtlas, PROP_FRAME_WIDTH, PROP_FRAME_HEIGHT } from './decorAssets.js';
 
 const DECOR_SEED = 21;
@@ -110,26 +114,10 @@ function placeOne(rng, frameCount, col, row, minScale) {
  * @param {{width: number, height: number}} field Размер поля в клетках.
  * @returns {DecorInstance[]} Координаты в клетках.
  */
-export function planDecor(field) {
-	const rng = createRng(DECOR_SEED);
-	const shrubFrames = getShrubAtlas().frameCount;
-	/** @type {DecorInstance[]} */
-	const shrubs = [];
-
-	// На поле больше обычного предела кусты ставятся сеткой, иначе их слишком много для одного меша.
-	const area = field.width * field.height;
-	const stride =
-		area <= MAX_WIDTH * MAX_HEIGHT ? 1 : Math.ceil(Math.sqrt(area / (MAX_WIDTH * MAX_HEIGHT)));
-
-	for (let row = 0; row < field.height; row++) {
-		if (stride > 1 && row % stride !== 0) continue;
-		for (let col = 0; col < field.width; col++) {
-			if (stride > 1 && col % stride !== 0) continue;
-			const shrubCount = countPerCell(rng, SHRUB_PER_CELL);
-			for (let i = 0; i < shrubCount; i++) shrubs.push(placeOne(rng, shrubFrames, col, row, 0.8));
-		}
-	}
-	return shrubs;
+export function planDecor(field, seed=0, plants=createPlantMap(field,seed)) {
+ const rng=createRng(seed^0x73687275),frames=getShrubAtlas().frameCount;
+ const shrubs=planShrubPositions(plants,field).map(p=>({...p,frame:rng.int(frames),scale:.65+rng.float()*.45}));
+ return shrubs;
 }
 
 /**
@@ -190,6 +178,7 @@ function createBillboards(items, atlas, sharedTexture = null, sizeScale = 1) {
 		fragmentShader: DECOR_FRAGMENT_SHADER,
 		side: THREE.DoubleSide,
 	});
+	addSpriteLighting(material, '1.0');
 	addAtmosphere(material, 'mv', false);
 
 	const mesh = new THREE.Mesh(geometry, material);
@@ -218,7 +207,13 @@ function createBillboards(items, atlas, sharedTexture = null, sizeScale = 1) {
  * @returns {{mesh: THREE.Object3D, dispose: () => void}}
  */
 export function createShrubs(shrubs) {
-	return createBillboards(shrubs, getShrubAtlas(), null, SHRUB_SCALE);
+	const atlas = getShrubAtlas();
+	const billboards = createBillboards(shrubs, atlas, null, SHRUB_SCALE);
+	const texture = createDecorShadowTexture(atlas);
+	const shadows = createDecorShadows(shrubs, atlas, texture, SHRUB_SCALE, PROP_FRAME_WIDTH / PROP_FRAME_HEIGHT);
+	const mesh = new THREE.Group();
+	mesh.add(shadows.mesh, billboards.mesh);
+	return { mesh, dispose() { billboards.dispose(); shadows.dispose(); texture.dispose(); } };
 }
 
 /** Area-based budgets for nearby groves, the middle landscape and sparse distant woodland. */
@@ -264,6 +259,8 @@ function woodlandNoise(x, z, seed) {
  */
 export function planLandscapeDecor(field, terrain, seed) {
 	const rng = createRng((seed ^ 0x776f6f64) >>> 0);
+	const treeScales = LANDSCAPE_TREE_TYPES.map(id => UNIT_TYPE_LIST.find(type => type.id === id).scale);
+	const oakFrame = TREE_SMALL_TYPES.length;
 	const { clearance, band, perCluster, zones } = landscapeDecorSettings(field);
 	const groveScale = Math.max(16, Math.min(90, Math.hypot(field.width, field.height) * 0.25));
 	const noise = (x, z) => woodlandNoise(x / groveScale, z / groveScale, seed);
@@ -310,9 +307,10 @@ export function planLandscapeDecor(field, terrain, seed) {
 				}
 				if (!outsideClearing(x, z)) continue;
 				const tree = rng.float() < 0.46;
-				// Pines and shrubs make up almost all vegetation; oaks are rare landmarks.
-				const frame = tree ? (rng.float() < 0.025 ? 1 : 0) : rng.int(getShrubAtlas().frameCount);
-				const scale = tree ? (frame === 0 ? 2.8 * (0.75 + rng.float() * 0.5) : 3.6 * (0.8 + rng.float() * 0.35))
+				// Mixed deciduous woodland; giant oaks remain rare landmarks.
+				const frame = tree ? (rng.float() < 0.001 ? oakFrame : rng.int(TREE_SMALL_TYPES.length)) : rng.int(getShrubAtlas().frameCount);
+				const old = tree && frame !== oakFrame && rng.float() < TREE_OLD_SHARE;
+				const scale = tree ? (frame === oakFrame ? treeScales[frame] * (0.8 + rng.float() * 0.35) : treeScales[frame] * 1.2 * (old ? 2 : 1) * (0.75 + rng.float() * 0.5))
 					: 0.6 + rng.float() * 0.45;
 				(tree ? trees : shrubs).push({ x, z, y: terrain.heightAt(x, z), frame, scale });
 			}
@@ -325,16 +323,17 @@ export function planLandscapeDecor(field, terrain, seed) {
 export function createLandscapeDecor(field, terrain, seed) {
 	const items = planLandscapeDecor(field, terrain, seed);
 	const canvas = document.createElement('canvas');
-	canvas.width = FRAME_WIDTH * 2;
+	canvas.width = FRAME_WIDTH * LANDSCAPE_TREE_TYPES.length;
 	canvas.height = FRAME_HEIGHT;
 	const ctx = canvas.getContext('2d');
-	['pine', 'oak'].forEach((id, i) => {
+	LANDSCAPE_TREE_TYPES.forEach((id, i) => {
 		const type = UNIT_TYPE_LIST.findIndex((type) => type.id === id);
 		if (type >= 0) drawUnitIcon(ctx, type, i * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT);
 	});
-	const treeAtlas = { canvas, frameCount: 2 };
+	const treeAtlas = { canvas, frameCount: LANDSCAPE_TREE_TYPES.length };
 	const shrubAtlas = getShrubAtlas();
 	const textures = [decorTexture(treeAtlas.canvas), decorTexture(shrubAtlas.canvas)];
+	const shadowTextures = [createDecorShadowTexture(treeAtlas), createDecorShadowTexture(shrubAtlas)];
 	// Four broad spatial batches per atlas keep draw calls low even on small fields.
 	const { outer } = landscapeDecorSettings(field);
 	const origin = -outer - 32;
@@ -350,9 +349,11 @@ export function createLandscapeDecor(field, terrain, seed) {
 		}
 		for (const list of tiles.values()) {
 			const batch = createBillboards(list, kind === 0 ? treeAtlas : shrubAtlas, textures[kind], kind === 0 ? 1 : SHRUB_SCALE);
-			batches.push(batch);
-			group.add(batch.mesh);
+			const shadows = createDecorShadows(list, kind === 0 ? treeAtlas : shrubAtlas, shadowTextures[kind],
+				kind === 0 ? 1 : SHRUB_SCALE, PROP_FRAME_WIDTH / PROP_FRAME_HEIGHT, terrain.heightAt);
+			batches.push(batch, shadows);
+			group.add(shadows.mesh, batch.mesh);
 		}
 	});
-	return { group, dispose() { for (const batch of batches) batch.dispose(); for (const texture of textures) texture.dispose(); } };
+	return { group, dispose() { for (const batch of batches) batch.dispose(); for (const texture of [...textures, ...shadowTextures]) texture.dispose(); } };
 }

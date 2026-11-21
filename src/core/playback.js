@@ -1,9 +1,12 @@
+import { movementTimeline } from './movement-time.js';
+import { presentationTimeline } from './presentation-time.js';
 /**
  * Проигрывание готового BattleRecord.
  *
  * Время хранится в тиках (дробное число). Состояние на целом тике k восстанавливается
  * из ближайшего keyframe и проигрыванием событий. Для плавного движения между тиками
- * позиция юнита, которого сдвинули в тике k, интерполируется от старой клетки к новой.
+ * действия получают дробные моменты в порядке записи. Шаг интерполируется один тик от своего
+ * момента; новый шаг начинается с видимой позиции. Поза атаки и вспышка могут пересекать границу тика.
  *
  * Стрелы не хранят состояние: положение вычисляется прямо из записи (клетки, точка падения,
  * тики выстрела и падения). Летящая стрела движется по дуге, наконечник идёт по траектории.
@@ -26,7 +29,10 @@ import {
 	EVENT_MOUNT,
 	EVENT_MOVE,
 	EVENT_POISON,
+	EVENT_BURN,
+	EVENT_SPAWN,
 	EVENT_SHOOT,
+	EVENT_CAST,
 	EVENT_STANCE,
 	EVENT_STRIDE,
 	CORPSE_STRIDE,
@@ -34,8 +40,12 @@ import {
 	PROJECTILE_STRIDE,
 	faceHorizontal,
 } from './battle.js';
+import { createBuffVisualTimeline } from './buff-visuals.js';
+import { createBurningTimeline } from './burning.js';
+import { damageTypeById } from '../data/damageTypes.js';
 import { FULL_SLOT, slotOffset } from './grid.js';
 import { hashUnit } from './hash.js';
+import { TREE_SMALL_TYPES, TREE_OLD_TYPES } from '../data/trees.js';
 import { buildCorpses } from './corpses.js';
 import { DEATH_TICKS } from '../data/corpses.js';
 import { footprintOf, UNIT_TYPE_LIST } from '../data/units.js';
@@ -48,6 +58,11 @@ import {
 
 /** Ширина области, куда может упасть промах, в долях клетки (центр клетки в середине области). */
 const LANDING_SPREAD = 0.7;
+
+/** Цвета вспышек могут отличаться от цветов типов урона в интерфейсе. */
+const DAMAGE_FLASH_COLORS = {
+	poison: [0.55, 0.96, 0.16],
+};
 
 /**
  * Сторона квадрата каждого юнита записи (footprint типа). Обычные и великаны — 1, гиганты — 2, титаны — 3.
@@ -89,7 +104,7 @@ export const TICKS_PER_SECOND = 2;
 /** Насколько юнит подаётся к клетке удара в пике выпада, в долях клетки. Умножается на сторону его квадрата. */
 const ATTACK_LUNGE = 0.18;
 
-/** Доля тика, которую занимают выпад и красная вспышка. Оба начинаются с началом тика. */
+/** Длительность выпада и вспышки после момента действия, в тиках. */
 const ACTION_FRACTION = 0.5;
 
 /** Скорости проигрывания. 1 — обычная скорость. */
@@ -104,17 +119,24 @@ export const DEFAULT_SPEED_INDEX = SPEEDS.indexOf(1);
  * @property {number} fraction Доля до следующего тика, 0..1.
  * @property {Float32Array} x Координата x каждого юнита.
  * @property {Float32Array} z Координата z каждого юнита.
+ * @property {Float32Array} spriteScale Постоянный seeded-разброс размера дерева; 1 у бойцов и дубов.
  * @property {Float32Array} groundX Положение на поле без боевого выпада, x.
  * @property {Float32Array} groundZ Положение на поле без боевого выпада, z.
+ * @property {Int32Array} hp Здоровье в момент видимого действия.
  * @property {Uint8Array} alive 1, если юнит жив.
  * @property {Uint8Array} dying 1 в течение перехода смерти; alive уже равен 0.
  * @property {Float32Array} deathProgress Доля перехода смерти, 0..1.
  * @property {Uint8Array} deathFlip Отражение спрайта трупа в переходе.
  * @property {Uint8Array} attacking 1, если юнит атакует в текущем тике.
- * @property {Float32Array} flash Доля вспышки в этом тике. 0..0.5 — красная от удара, минус до −0.5 — ядовито-зелёная, больше 1 — белая от брони (доля = значение − 1, не больше 0.25). Удар перекрывает яд, яд перекрывает броню.
+ * @property {Uint8Array} burning Видимый спрайт охвачен эффектом горения.
+ * @property {Uint8Array} protection Голубой контур активной защиты.
+ * @property {Float32Array} buffApply Затухание эффекта наложения, 1..0.
+ * @property {Float32Array} flashColor RGB цвета вспышки на юнита.
+ * @property {Float32Array} flash Сила вспышки: урон до 0.5, броня до 0.25.
  * @property {Uint8Array} flip 0 — спрайт смотрит вправо, 1 — отражён и смотрит влево.
  * @property {Uint8Array} stance 1 — показан второй комплект спрайтов (ближний бой лучника или всадник лошади), 0 — основной.
  * @property {Uint8Array} mounted 1 — всадник сидит на лошади и не рисуется отдельно (лошадь показывает комплект со всадником).
+ * @property {Uint8Array} projKind Visual kinds for the currently flying projectiles.
  * @property {number} projectileCount Сколько стрел сейчас в полёте.
  * @property {Float32Array} projX Координата x наконечника летящей стрелы.
  * @property {Float32Array} projY Высота наконечника над полем.
@@ -242,7 +264,9 @@ export function buildStuckArrows(record) {
 		order[cursor[data[at + 4]]++] = p;
 	}
 
+	order.sort((a, b) => presentationTimeline(record).land[a] - presentationTimeline(record).land[b]);
 	const stuck = {
+		time: Float64Array.from(order, p => presentationTimeline(record).land[p]),
 		count: misses,
 		landedBy,
 		x: new Float32Array(misses),
@@ -271,6 +295,9 @@ export class BattlePlayer {
 	 */
 	constructor(record) {
 		this.record = record;
+		this.timeline = presentationTimeline(record);
+		this.sampleBurning = createBurningTimeline(record);
+		this.sampleBuffVisuals = createBuffVisualTimeline(record);
 		this.unitCount = record.unitSides.length;
 		this.tickCount = record.tickCount;
 
@@ -298,6 +325,7 @@ export class BattlePlayer {
 
 		/** Стороны квадратов юнитов: гигант (2×2) и титан (3×3) смещают точку на центр квадрата. */
 		this.sizes = unitSizes(record);
+		this.sampleMovement = movementTimeline(record, this.timeline, this.sizes);
 		const { maxFlight, maxConcurrent } = measureFlights(record);
 		/** Самый долгий полёт стрелы в тиках. */
 		this.maxFlight = maxFlight;
@@ -306,8 +334,8 @@ export class BattlePlayer {
 		/** Трупы: позиции и тик появления, как у воткнутых стрел. */
 		this.corpses = buildCorpses(record);
 		this.corpseOf = new Int32Array(n).fill(-1);
-		for (let p = 0; p < this.corpses.count; p++) this.corpseOf[record.corpses[p * CORPSE_STRIDE]] = p;
-		this.deathAt = new Int32Array(n).fill(-1);
+		for (let p = 0; p < this.corpses.count; p++) this.corpseOf[this.corpses.units[p]] = p;
+		this.deathAt = new Float64Array(n).fill(-1);
 		this.deathX = new Float32Array(n);
 		this.deathZ = new Float32Array(n);
 		const deathSlots = record.keyframes[0].slot.slice();
@@ -319,31 +347,45 @@ export class BattlePlayer {
 				else if (type === EVENT_DISMOUNT && record.events[at + 4] >= 0) deathSlots[u] = record.events[at + 4];
 				else if (type === EVENT_DEATH) {
 					const c = record.events[at + 2], off = slotOffset(c, deathSlots[u], this.sizes[u]);
-					this.deathAt[u] = k;
+					this.deathAt[u] = k + this.timeline.eventPhase[e];
 					this.deathX[u] = c % record.width + 0.5 + off[0];
 					this.deathZ[u] = Math.floor(c / record.width) + 0.5 + off[1];
 				}
 			}
 		}
-		const projCapacity = Math.max(1, maxConcurrent);
+		for (let u = 0; u < n; u++) if (this.deathAt[u] >= 0) {
+			this.sampleMovement(u, this.deathAt[u], { x: this.deathX, z: this.deathZ });
+		}
+		const projCapacity = Math.max(1, maxConcurrent * 2);
 
 		this.frame = {
+			spriteScale: Float32Array.from(record.unitTypes, (type, unit) => {
+				const id = UNIT_TYPE_LIST[type].id;
+				return TREE_SMALL_TYPES.includes(id) || TREE_OLD_TYPES.includes(id)
+					? 0.75 + 0.5 * hashUnit(unit, record.seed ^ 0x74726565) : 1;
+			}),
 			tick: 0,
 			fraction: 0,
 			x: new Float32Array(n),
 			z: new Float32Array(n),
 			groundX: new Float32Array(n),
 			groundZ: new Float32Array(n),
+			hp: new Int32Array(n),
 			alive: new Uint8Array(n),
 			dying: new Uint8Array(n),
 			deathProgress: new Float32Array(n),
 			deathFlip: new Uint8Array(n),
 			attacking: new Uint8Array(n),
 			flash: new Float32Array(n),
+			burning: new Uint8Array(n),
+			protection: new Uint8Array(n),
+			buffApply: new Float32Array(n),
+			flashColor: new Float32Array(n * 3),
 			flip: new Uint8Array(n),
 			stance: new Uint8Array(n),
 			mounted: new Uint8Array(n),
 			projectileCount: 0,
+			projKind: new Uint8Array(projCapacity),
 			projX: new Float32Array(projCapacity),
 			projY: new Float32Array(projCapacity),
 			projZ: new Float32Array(projCapacity),
@@ -354,11 +396,6 @@ export class BattlePlayer {
 			corpseCount: 0,
 		};
 
-		this.moving = new Uint8Array(n);
-		this.movedFromCell = new Int32Array(n);
-		this.movedFromSlot = new Uint8Array(n);
-		this.movedToCell = new Int32Array(n);
-		this.movedToSlot = new Uint8Array(n);
 		/** Клетки на текущем тике: шаг уже сдвигает юнита, чтобы удар в том же тике смотрел в новую клетку. */
 		this.cellNow = new Int32Array(n);
 		/** Всадники на текущем тике (как ws.rider, но с учётом посадок и спешиваний внутри тика). */
@@ -367,6 +404,7 @@ export class BattlePlayer {
 		this.mountNow = new Int32Array(n);
 		/** Клетка, к которой юнит подаётся в этом тике, или -1. Удар и дыхание. Выстрел позу атаки показывает, но с места не сходит. */
 		this.lungeCell = new Int32Array(n);
+		this.actionAge = new Float32Array(n);
 		this.flightScratch = new Float32Array(6);
 
 		this.#loadKeyframe(0);
@@ -441,15 +479,15 @@ export class BattlePlayer {
 	 * @returns {Frame}
 	 */
 	getFrame() {
-		const { record, frame, moving, movedToCell, movedToSlot, ws } = this;
+		const { record, frame, ws } = this;
 		const k = Math.max(0, Math.min(Math.floor(this.time), this.tickCount));
 		const f = k >= this.tickCount ? 0 : this.time - k;
 		this.#syncTo(k);
 
 		const events = record.events;
 		const width = record.width;
-		const first = k < this.tickCount ? record.tickEventStart[k] : 0;
-		const last = k < this.tickCount ? record.tickEventStart[k + 1] : 0;
+		const first = record.tickEventStart[k];
+		const last = k < this.tickCount ? record.tickEventStart[k + 1] : first;
 		const cellNow = this.cellNow;
 		const riderNow = this.riderNow;
 		cellNow.set(ws.cell);
@@ -470,6 +508,8 @@ export class BattlePlayer {
 			}
 		}
 		frame.alive.set(ws.alive);
+		frame.hp.set(ws.hp);
+		frame.eventCount = first;
 		const lungeCell = this.lungeCell;
 		lungeCell.fill(-1);
 		const mountNow = this.mountNow;
@@ -478,60 +518,77 @@ export class BattlePlayer {
 			const rider = riderNow[i];
 			if (rider >= 0) mountNow[rider] = i;
 		}
-		// Выпад и вспышка длятся первую половину тика. Удар и яд начинаются с 50% цвета и гаснут.
-		// Броня — тот же спад, но белый и только на 25%, чтобы не забивать удары.
-		const acting = f < ACTION_FRACTION;
-		const actionF = acting ? f / ACTION_FRACTION : 0;
-		const flash = acting ? Math.cos(actionF * Math.PI * 0.5) * 0.5 : 0;
-		const armorFlash = acting ? 1 + Math.cos(actionF * Math.PI * 0.5) * 0.25 : 0;
-		const pose = acting ? 1 : 0;
-
-		for (let e = first; e < last; e++) {
+		const actionAge = this.actionAge;
+		actionAge.fill(-1);
+		const feedback = [];
+		// Include the previous tick's animation tails; state still comes from keyframes.
+		const tailFirst = k > 0 ? record.tickEventStart[k - 1] : first;
+		for (let e = tailFirst; e < last; e++) {
+			const eventTick = e < first ? k - 1 : k;
+			const age = this.time - eventTick - this.timeline.eventPhase[e];
+			if (age < 0) continue;
 			const at = e * EVENT_STRIDE;
 			const type = events[at];
 			const u = events[at + 1];
-			if (type === EVENT_MOVE) {
+			const visual = [EVENT_ATTACK, EVENT_SHOOT, EVENT_CAST, EVENT_BREATH, EVENT_DAMAGE, EVENT_BURN, EVENT_POISON, EVENT_ARMOR].includes(type);
+			if (eventTick < k && !visual) continue;
+			if (eventTick === k) frame.eventCount++;
+			const acting = age < ACTION_FRACTION;
+			const actionF = acting ? age / ACTION_FRACTION : 0;
+			const flash = acting ? Math.cos(actionF * Math.PI * 0.5) * 0.5 : 0;
+			const armorFlash = acting ? Math.cos(actionF * Math.PI * 0.5) * 0.25 : 0;
+			const pose = acting ? 1 : 0;
+			if (type === EVENT_SPAWN) {
+				frame.alive[u] = 1;
+				frame.hp[u] = events[at + 4];
+				cellNow[u] = events[at + 2];
+			} else if (type === EVENT_MOVE) {
 				const to = events[at + 3];
-				moving[u] = 1;
-				this.movedFromCell[u] = events[at + 2];
-				this.movedFromSlot[u] = ws.slot[u];
-				movedToCell[u] = to;
-				movedToSlot[u] = events[at + 4];
 				faceHorizontal(frame.flip, u, events[at + 2], to, width);
 				cellNow[u] = to;
 				// Всадник едет вместе с лошадью.
 				if (riderNow[u] >= 0) cellNow[riderNow[u]] = to;
 			} else if (type === EVENT_ATTACK) {
 				frame.attacking[u] = pose;
+				actionAge[u] = age;
 				lungeCell[u] = cellNow[events[at + 2]];
 				faceHorizontal(frame.flip, u, cellNow[u], cellNow[events[at + 2]], width);
-			} else if (type === EVENT_SHOOT) {
+			} else if (type === EVENT_SHOOT || type === EVENT_CAST) {
 				// Дальний бой: спрайт атаки без выпада, юнит остаётся на своей клетке.
 				frame.attacking[u] = pose;
+				actionAge[u] = age;
 				faceHorizontal(frame.flip, u, cellNow[u], events[at + 3], width);
 			} else if (type === EVENT_BREATH) {
 				// Дыхание: поза атаки. Голова и выпад смотрят на основную клетку, боковые только облако.
 				frame.attacking[u] = pose;
+				actionAge[u] = age;
 				if (events[at + 2] === 0) {
 					lungeCell[u] = events[at + 3];
 					faceHorizontal(frame.flip, u, cellNow[u], events[at + 3], width);
 				}
-			} else if (type === EVENT_DAMAGE) {
-				// Всадник в седле не рисуется: вспыхивает лошадь, на которой он сидит.
-				// Красная вспышка удара перекрывает яд и броню, если они в одном тике.
+			} else if (type === EVENT_DAMAGE || type === EVENT_BURN || type === EVENT_POISON || type === EVENT_ARMOR) {
+				if (eventTick === k && type !== EVENT_ARMOR) frame.hp[u] = events[at + 3];
+				if (!acting) continue;
 				const shown = frame.mounted[u] ? mountNow[u] : u;
-				if (shown >= 0) frame.flash[shown] = flash;
-			} else if (type === EVENT_POISON) {
-				// Ядовито-зелёный. Красный от удара не перекрашиваем, белый от брони — перекрашиваем.
-				const shown = frame.mounted[u] ? mountNow[u] : u;
-				const current = shown >= 0 ? frame.flash[shown] : 1;
-				if (shown >= 0 && !(current > 0 && current <= 0.5)) frame.flash[shown] = -flash;
-			} else if (type === EVENT_ARMOR) {
-				// Белая вспышка только если в этом тике нет ни удара, ни яда.
-				const shown = frame.mounted[u] ? mountNow[u] : u;
-				if (shown >= 0 && frame.flash[shown] === 0) frame.flash[shown] = armorFlash;
+				if (shown < 0) continue;
+				const armor = type === EVENT_ARMOR;
+				const id = this.record.eventDamageTypes?.[e] || (type === EVENT_POISON ? 'poison' : type === EVENT_BURN ? 'fire' : 'slashing');
+				const damage = damageTypeById(id);
+				if (armor && damage.group !== 'physical') continue;
+				const priority = armor ? 1 : { physical: 4, natural: 3, mystic: 2 }[damage.group];
+				const amount = events[at + 2];
+				const previous = feedback[shown];
+				if (previous && (previous.priority > priority || (previous.priority === priority && previous.amount >= amount))) continue;
+				feedback[shown] = { priority, amount };
+				frame.flash[shown] = armor ? armorFlash : flash;
+				const color = armor ? 0xffffff : damage.group === 'physical' ? 0xff291f : parseInt(damage.color.slice(1), 16);
+				const override = armor ? null : DAMAGE_FLASH_COLORS[id];
+				frame.flashColor[shown * 3] = override ? override[0] : (color >> 16) / 255;
+				frame.flashColor[shown * 3 + 1] = override ? override[1] : ((color >> 8) & 255) / 255;
+				frame.flashColor[shown * 3 + 2] = override ? override[2] : (color & 255) / 255;
 			} else if (type === EVENT_DEATH) {
 				frame.alive[u] = 0;
+				frame.hp[u] = 0;
 				frame.dying[u] = 1;
 			} else if (type === EVENT_DESTROY_OBSTACLE) {
 				frame.alive[u] = 0;
@@ -550,47 +607,29 @@ export class BattlePlayer {
 				riderNow[events[at + 2]] = -1;
 				mountNow[u] = -1;
 				cellNow[u] = events[at + 3];
-				// Спешившийся всадник плавно уходит из центра клетки на свой слот. Если он погиб в седле, слота нет.
-				const newSlot = events[at + 4];
-				if (newSlot >= 0) {
-					moving[u] = 1;
-					this.movedFromCell[u] = events[at + 3];
-					this.movedFromSlot[u] = FULL_SLOT;
-					movedToCell[u] = events[at + 3];
-					movedToSlot[u] = newSlot;
-				}
+
 			}
 		}
 
-		const ease = f * f * (3 - 2 * f);
 		const sizes = this.sizes;
 		for (let u = 0; u < this.unitCount; u++) {
-			const fromCell = moving[u] ? this.movedFromCell[u] : ws.cell[u];
-			const fromSlot = moving[u] ? this.movedFromSlot[u] : ws.slot[u];
+			const fromCell = ws.cell[u];
+			const fromSlot = ws.slot[u];
 			const fromOff = slotOffset(fromCell, fromSlot, sizes[u]);
 			const fromX = (fromCell % width) + 0.5 + fromOff[0];
 			const fromZ = Math.floor(fromCell / width) + 0.5 + fromOff[1];
 
-			if (moving[u]) {
-				const toCell = movedToCell[u];
-				const toSlot = movedToSlot[u];
-				const toOff = slotOffset(toCell, toSlot, sizes[u]);
-				const toX = (toCell % width) + 0.5 + toOff[0];
-				const toZ = Math.floor(toCell / width) + 0.5 + toOff[1];
-				frame.x[u] = fromX + (toX - fromX) * ease;
-				frame.z[u] = fromZ + (toZ - fromZ) * ease;
-				moving[u] = 0;
-			} else {
-				frame.x[u] = fromX;
-				frame.z[u] = fromZ;
-			}
+			frame.x[u] = fromX;
+			frame.z[u] = fromZ;
 
+			this.sampleMovement(u, this.time, frame);
 			frame.groundX[u] = frame.x[u];
 			frame.groundZ[u] = frame.z[u];
 
-			// Выпад к клетке удара в первую половину тика: в начале и в конце выпада юнит на месте.
+			// Выпад относительно собственного момента действия, включая хвост прошлого тика.
 			const aim = lungeCell[u];
-			if (aim >= 0 && acting && !frame.dying[u]) {
+			if (aim >= 0 && actionAge[u] >= 0 && actionAge[u] < ACTION_FRACTION && !frame.dying[u]) {
+				const actionF = actionAge[u] / ACTION_FRACTION;
 				const tx = (aim % width) + 0.5;
 				const tz = Math.floor(aim / width) + 0.5;
 				const dx = tx - frame.x[u];
@@ -618,12 +657,16 @@ export class BattlePlayer {
 			}
 		}
 
+		this.sampleBurning(this.time, frame, mountNow);
+		this.sampleBuffVisuals(this.time, frame, mountNow);
 		frame.tick = k;
 		frame.fraction = f;
 		this.#collectFlying(this.time, k);
-		// Воткнутые стрелы упали на тиках до k включительно (тик падения целый, поэтому land <= t ⇔ land <= k).
-		frame.stuckCount = this.stuck.landedBy[k];
-		frame.corpseCount = this.corpses.visibleBy[k];
+		// Целочисленный индекс даёт префикс; текущий тик уточняется дробными моментами.
+		frame.stuckCount = (k > 0 ? this.stuck.landedBy[k - 1] : 0);
+		while (frame.stuckCount < this.stuck.count && this.stuck.time[frame.stuckCount] <= this.time) frame.stuckCount++;
+		frame.corpseCount = this.corpses.visibleBy[Math.max(0, k - 1)];
+		while (frame.corpseCount < this.corpses.count && this.corpses.time[frame.corpseCount] <= this.time) frame.corpseCount++;
 		return frame;
 	}
 
@@ -640,17 +683,18 @@ export class BattlePlayer {
 
 		// Стрела, выпущенная раньше k - maxFlight, уже упала. Выпуски позже k ещё не летят.
 		const lastLaunch = Math.min(k, this.tickCount - 1);
-		const first = record.projTickStart[Math.max(0, k - maxFlight)];
+		const first = record.projTickStart[Math.max(0, k - maxFlight - 1)];
 		const last = record.projTickStart[lastLaunch + 1];
 
 		let n = 0;
 		for (let p = first; p < last; p++) {
 			const at = p * PROJECTILE_STRIDE;
-			const launch = data[at + 3];
-			const land = data[at + 4];
+			const launch = this.timeline.launch[p];
+			const land = this.timeline.land[p];
 			if (t < launch || t >= land) continue;
 
 			arrowState(data, at, record.width, (t - launch) / (land - launch), flightScratch, this.sizes);
+			frame.projKind[n] = record.projectileKinds?.[p] ?? 0;
 			frame.projX[n] = flightScratch[0];
 			frame.projY[n] = flightScratch[1];
 			frame.projZ[n] = flightScratch[2];
@@ -686,7 +730,10 @@ export class BattlePlayer {
 			const at = e * EVENT_STRIDE;
 			const type = events[at];
 			const u = events[at + 1];
-			if (type === EVENT_MOVE) {
+			if (type === EVENT_SPAWN) {
+				ws.alive[u] = 1; ws.hp[u] = events[at + 4];
+				ws.cell[u] = events[at + 2]; ws.slot[u] = events[at + 3];
+			} else if (type === EVENT_MOVE) {
 				const to = events[at + 3];
 				faceHorizontal(ws.flip, u, events[at + 2], to, width);
 				ws.cell[u] = to;
@@ -694,7 +741,7 @@ export class BattlePlayer {
 				if (ws.rider[u] >= 0) ws.cell[ws.rider[u]] = to;
 			} else if (type === EVENT_ATTACK) {
 				faceHorizontal(ws.flip, u, ws.cell[u], ws.cell[events[at + 2]], width);
-			} else if (type === EVENT_SHOOT || (type === EVENT_BREATH && events[at + 2] === 0)) {
+			} else if ((type === EVENT_SHOOT || type === EVENT_CAST) || (type === EVENT_BREATH && events[at + 2] === 0)) {
 				faceHorizontal(ws.flip, u, ws.cell[u], events[at + 3], width);
 			} else if (type === EVENT_STANCE) {
 				ws.stance[u] = events[at + 2];
@@ -712,7 +759,7 @@ export class BattlePlayer {
 					ws.cell[u] = events[at + 3];
 					ws.slot[u] = events[at + 4];
 				}
-			} else if (type === EVENT_DAMAGE || type === EVENT_POISON) {
+			} else if (type === EVENT_DAMAGE || type === EVENT_POISON || type === EVENT_BURN) {
 				ws.hp[u] = events[at + 3];
 			} else if (type === EVENT_DEATH || type === EVENT_DESTROY_OBSTACLE) {
 				ws.alive[u] = 0;

@@ -21,12 +21,99 @@
 				"en": "Oak"
 			},
 			"description": {
-				"ru": "Большое дерево. Занимает клетку целиком, не ходит, не атакует и не умирает.",
-				"en": "A large tree. It fills the whole cell, and does not move, attack, or die."
+				"ru": "Большое дерево. Занимает квадрат 2×2 клетки, не ходит, не атакует и не умирает.",
+				"en": "A large tree. It occupies a 2×2 square, and does not move, attack, or die."
 			},
 			"body": "wood",
 			"volume": 3,
-			"scale": 3.6
+			"scale": 7.2
+		},
+		{
+			"id": "birch",
+			"name": {
+				"ru": "Берёза",
+				"en": "Birch"
+			},
+			"description": {
+				"ru": "Лесное лиственное дерево с прямым светлым стволом. Занимает один слот клетки. Юнит с чертой «Джаггернаут» сносит его при достаточном размере.",
+				"en": "A woodland deciduous tree with a straight pale trunk. Occupies one cell slot. A sufficiently large Juggernaut can knock it down."
+			},
+			"body": "wood",
+			"volume": 1,
+			"scale": 2.6
+		},
+		{
+			"id": "beech",
+			"name": {
+				"ru": "Бук",
+				"en": "Beech"
+			},
+			"description": {
+				"ru": "Лесное лиственное дерево с прямым стволом и широкой кроной. Занимает один слот клетки. Юнит с чертой «Джаггернаут» сносит его при достаточном размере.",
+				"en": "A woodland deciduous tree with a straight trunk and broad crown. Occupies one cell slot. A sufficiently large Juggernaut can knock it down."
+			},
+			"body": "wood",
+			"volume": 1,
+			"scale": 2.9
+		},
+		{
+			"id": "hornbeam",
+			"name": {
+				"ru": "Граб",
+				"en": "Hornbeam"
+			},
+			"description": {
+				"ru": "Лесное лиственное дерево с прямым ребристым стволом и плотной кроной. Занимает один слот клетки. Юнит с чертой «Джаггернаут» сносит его при достаточном размере.",
+				"en": "A woodland deciduous tree with a straight fluted trunk and dense crown. Occupies one cell slot. A sufficiently large Juggernaut can knock it down."
+			},
+			"body": "wood",
+			"volume": 1,
+			"scale": 2.7
+		},
+		{
+			"id": "birch_old",
+			"spriteSet": "birch",
+			"name": {
+				"ru": "Старая берёза",
+				"en": "Old birch"
+			},
+			"description": {
+				"ru": "Старое лесное дерево. Занимает всю клетку, вдвое крупнее молодого дерева. Блокирует проход и не сносится.",
+				"en": "An old woodland tree. Occupies a whole cell and is twice the size of a young tree. Blocks movement and cannot be knocked down."
+			},
+			"body": "wood",
+			"volume": 3,
+			"scale": 5.2
+		},
+		{
+			"id": "beech_old",
+			"spriteSet": "beech",
+			"name": {
+				"ru": "Старый бук",
+				"en": "Old beech"
+			},
+			"description": {
+				"ru": "Старое лесное дерево. Занимает всю клетку, вдвое крупнее молодого дерева. Блокирует проход и не сносится.",
+				"en": "An old woodland tree. Occupies a whole cell and is twice the size of a young tree. Blocks movement and cannot be knocked down."
+			},
+			"body": "wood",
+			"volume": 3,
+			"scale": 5.8
+		},
+		{
+			"id": "hornbeam_old",
+			"spriteSet": "hornbeam",
+			"name": {
+				"ru": "Старый граб",
+				"en": "Old hornbeam"
+			},
+			"description": {
+				"ru": "Старое лесное дерево. Занимает всю клетку, вдвое крупнее молодого дерева. Блокирует проход и не сносится.",
+				"en": "An old woodland tree. Occupies a whole cell and is twice the size of a young tree. Blocks movement and cannot be knocked down."
+			},
+			"body": "wood",
+			"volume": 3,
+			"scale": 5.4
 		}
 	]
 }

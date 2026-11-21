@@ -1,3 +1,6 @@
+import {createNavigation} from './navigation.js';
+import {targetCategory} from './orders.js';
+import { createSquadController } from './squads.js';
 /**
  * Предрасчёт боя. Весь бой считается до показа и записывается в BattleRecord:
  * поток событий по тикам плюс снимки состояния (keyframes) для быстрой перемотки.
@@ -17,9 +20,10 @@
  *    Счётчик, добавленный ударом этого хода, ждёт следующего хода. Потом действуют юниты, у которых
  *    на этот тик назначена атака или шаг. Решение принимается в этот тик, по полю после предыдущих
  *    тиков: смерть от стрелы или эффекта отменяет ещё не сыгранное действие.
- * 3. Для каждой стороны строятся два поля от клеток врага (оба O(клетки)):
+ * 3. Для каждой стороны строится поле дальности до врага; navigation.js лениво строит
+ *    общие поля маршрутов по классам проходимости и целям:
  *    дальность в клетках — прямой и диагональный шаг стоят одинаково, по ней юнит стреляет и останавливается;
- *    поле хода — диагональный шаг дороже прямого, по нему выбирается клетка шага.
+ *    маршрут учитывает препятствия, габариты, след отряда и личную память бойца.
  * 4. Атака случается в назначенный тик и только если в этот момент она возможна. Удар — враг в соседней
  *    клетке. Выстрел — есть стрелы, враг в радиусе range и не вплотную: вплотную лучник не стреляет,
  *    стрела и откат лука не тратятся. Дыхание — есть смежная клетка с врагом. Невыполненная атака откат
@@ -54,7 +58,7 @@
  *      они уходят в клетку, которую он освободил.
  *    Вражеские клетки Толкающий не занимает: с врагами он дерётся как обычный юнит.
  *    Выдавленный юнит в этом ходе больше не шагает.
- * 8. Смерть оставляет труп в клетке смерти, если там меньше MAX_CORPSES_PER_CELL трупов. Трупы не занимают
+ * 8. Смерть оставляет труп в клетке смерти, если нет noCorpse и там меньше MAX_CORPSES_PER_CELL трупов. Трупы не занимают
  *    место и не мешают ходить; позиция в клетке и отражение влево или вправо считаются при отрисовке
  *    (см. core/corpses.js).
  * 9. Спрайт смотрит вправо как нарисован (flip 0) или влево (flip 1). Левая сторона начинает лицом вправо,
@@ -102,19 +106,31 @@
  *    и пишется EVENT_ARMOR. Вспышка брони белая и слабая, её перекрывает зелёная вспышка яда,
  *    а ту — красная вспышка прошедшего удара.
  *
+ * 15. Магия: один выбор в случайный тик до движения, сначала первое готовое применимое заклинание.
+ *     В ближнем контакте каст запрещён. Успешный каст заменяет оружие на весь ход; иначе оружие
+ *     назначается на оставшиеся тики. Откат N пропускает N полных ходов после каста.
+ *     Дальность известных атакующих заклинаний сохраняется при движении и во время отката.
+ *
  * Расчёт можно выполнять порциями через createBattleSolver (для прогресса в UI),
  * либо целиком через simulateBattle.
  *
  * Чистая логика: без DOM и без three.js.
  */
 
+import { createBattlefieldEffects } from './battlefield-effects.js';
+import { BATTLEFIELD_EFFECT_LIST, battlefieldEffectById } from '../data/battlefield-effects.js';
+import { EDICTS } from '../data/edicts.js';
+import { normalizeBattlePlan } from './battle-plan.js';
+import { createMagicSystem } from './magic.js';
+import { createMageBehavior } from './mage-behavior.js';
+import { SPELL_LIST } from '../data/spells.js';
 import { createRng } from './rng.js';
+import { combineDamageModifiers, resolveDamage, damageDefenses } from './damage.js';
+import { areaCells } from './area-cells.js';
 import {
-	DIAG_NEIGHBOR_DIRS,
 	FULL_SLOT,
 	Grid,
 	MAX_UNITS_PER_CELL,
-	ORTHO_NEIGHBOR_DIRS,
 	SIDE_NEUTRAL,
 	SIDE_NONE,
 } from './grid.js';
@@ -127,8 +143,8 @@ import {
 	UNIT_TYPE_LIST,
 	unitTypeIndex,
 } from '../data/units.js';
-import { EFFECT_LIST, SYSTEM_POISON } from '../data/effects.js';
-import { TRAIT_FAST, TRAIT_SLOW, TRAIT_PUSHING, TRAIT_JUGGERNAUT } from '../data/traits.js';
+import { EFFECT_LIST, SYSTEM_POISON, SYSTEM_DAMAGE_MODIFIER, SYSTEM_BURNING, effectById, PERMANENT_EFFECT, isEffectActive } from '../data/effects.js';
+import { TRAIT_FAST, TRAIT_SLOW, TRAIT_PUSHING, TRAIT_JUGGERNAUT, traitById } from '../data/traits.js';
 import {
 	ARROW_SPEED,
 	ARROW_STUCK_CHANCE,
@@ -138,37 +154,18 @@ import {
 } from '../data/projectiles.js';
 import { DEATH_TICKS, MAX_CORPSES_PER_CELL } from '../data/corpses.js';
 
-export const EVENT_MOVE = 1;
-export const EVENT_ATTACK = 2;
-/** Удар: unit — цель (всадник или лошадь), a — урон, b — остаток здоровья, c — клетка цели в момент удара. */
-export const EVENT_DAMAGE = 3;
-/** Смерть: unit — погибший, a — клетка, в которой он умер. */
-export const EVENT_DEATH = 4;
-/** Выстрел лучника: unit — стрелок, a — индекс снаряда в projectiles, b — клетка, в которую он целился. */
-export const EVENT_SHOOT = 5;
-/** Смена комплекта спрайтов: unit — юнит, a — 1, если показывается второй комплект (ближний бой или всадник), 0 — основной. */
-export const EVENT_STANCE = 6;
-/**
- * Всадник садится на лошадь: unit — всадник, a — лошадь, b — клетка лошади. Всадник выходит из сетки и не рисуется,
- * лошадь показывает комплект со всадником.
- */
-export const EVENT_MOUNT = 7;
-/**
- * Всадник слезает с лошади: unit — всадник, a — лошадь, b — клетка, c — слот, в который всадник встал
- * (-1, если всадник погиб в седле и вставать некуда). Лошадь без всадника показывает основной комплект.
- */
-export const EVENT_DISMOUNT = 8;
-/** Яд сработал в начале хода: unit — отравленный, a — урон, b — остаток здоровья, c — клетка. Периодический урон: без частиц, вспышка зелёная. */
-export const EVENT_POISON = 9;
-/** Дыхание: unit — дыхнувший, a — 0 у основной клетки (пасть и поворот) и 1 у боковой (только облако), b — клетка, c — 0. Урон идёт отдельными DAMAGE. */
-export const EVENT_BREATH = 10;
-/**
- * Броня поглотила весь урон: unit — цель, a — исходный урон, b — здоровье без изменений, c — клетка.
- * Здоровье не меняется, брызг нет. Белая вспышка слабее яда и удара.
- */
-export const EVENT_ARMOR = 11;
-/** Снос малого дерева: unit — дерево, a — клетка, b — слот, c — снесший юнит. Без трупа и задержки. */
-export const EVENT_DESTROY_OBSTACLE = 12;
+import {
+	EVENT_MOVE, EVENT_ATTACK, EVENT_DAMAGE, EVENT_DEATH, EVENT_SHOOT,
+	EVENT_STANCE, EVENT_MOUNT, EVENT_DISMOUNT, EVENT_POISON, EVENT_BREATH,
+	EVENT_ARMOR, EVENT_DESTROY_OBSTACLE, EVENT_AVOID, EVENT_RESIST, EVENT_CAST,
+	EVENT_BURN, EVENT_SPAWN, EVENT_STORM, EVENT_STRIDE, PROJECTILE_STRIDE,
+} from './battle-record.js';
+export {
+	EVENT_MOVE, EVENT_ATTACK, EVENT_DAMAGE, EVENT_DEATH, EVENT_SHOOT,
+	EVENT_STANCE, EVENT_MOUNT, EVENT_DISMOUNT, EVENT_POISON, EVENT_BREATH,
+	EVENT_ARMOR, EVENT_DESTROY_OBSTACLE, EVENT_AVOID, EVENT_RESIST, EVENT_CAST,
+	EVENT_BURN, EVENT_SPAWN, EVENT_STORM, EVENT_STRIDE, PROJECTILE_STRIDE,
+} from './battle-record.js';
 
 /**
  * Квадрат size×size с левым верхним углом в клетке anchor помещается на поле.
@@ -199,16 +196,6 @@ export function faceHorizontal(flip, unit, fromCell, toCell, width) {
 	else if (dx < 0) flip[unit] = 1;
 }
 
-/** Каждое событие — 5 целых: тип, юнит, аргумент a, аргумент b, аргумент c. */
-export const EVENT_STRIDE = 5;
-
-/**
- * Каждый снаряд — 8 целых: стрелок, клетка выстрела, клетка падения (уже с учётом разброса), тик выстрела,
- * тик падения, точка падения (слот 0..2 в клетке падения), юнит-жертва (-1, если промах),
- * воткнулась ли промахнувшаяся стрела в землю (1) или пропала (0).
- */
-export const PROJECTILE_STRIDE = 8;
-
 /**
  * Каждый труп — 3 целых: юнит, клетка, тик смерти. Трупы идут в порядке смерти, то есть по тикам.
  */
@@ -232,13 +219,6 @@ const POISON_DAMAGE = 1;
 export const MAX_TICKS = 1000;
 
 /**
- * Цена шага в поле хода. Диагональ чуть дороже прямой: на экране она длиннее (√2 ≈ 1.5).
- * Прямой шаг выигрывает, пока путь по диагонали не короче по этой цене.
- */
-const MOVE_COST_ORTHO = 2;
-const MOVE_COST_DIAG = 3;
-
-/**
  * @typedef {object} UnitSpawn
  * @property {number} side Сторона: 0 или 1.
  * @property {string} type Id типа из UNIT_TYPE_LIST.
@@ -250,6 +230,7 @@ const MOVE_COST_DIAG = 3;
  * @property {number} width
  * @property {number} height
  * @property {UnitSpawn[]} units
+ * @property {{turn:number, lossPercent:number, kind:string, id:string}[][]} [battlePlans] Scheduled actions, indexed by side.
  * @property {number} [treeDensity] Процент клеток с деревом, 0..100. Не задан — деревьев нет.
  */
 
@@ -268,6 +249,11 @@ const MOVE_COST_DIAG = 3;
 
 /**
  * @typedef {object} BattleRecord
+ * @property {Int32Array} marchMoves Event indices of coordinated steps that preserve standing offsets.
+ * @property {object[]} squads Formation definitions and stable member IDs.
+ * @property {Int32Array} unitSquads Initial membership (-1 for officers and summons).
+ * @property {object[][]} squadTimelines Recorded decisions, per squad, sorted by tick.
+ * @property {object[]} squadVolleys Common firing signals.
  * @property {number} seed
  * @property {number} width
  * @property {number} height
@@ -277,7 +263,16 @@ const MOVE_COST_DIAG = 3;
  * @property {number} tickCount
  * @property {number} winner Сторона-победитель, или -1 при ничьей.
  * @property {Int32Array} events Плоский поток событий, stride EVENT_STRIDE.
+ * @property {string[]} eventDamageTypes Тип урона по индексу события (для событий урона).
  * @property {Int32Array} tickEventStart Индекс первого события каждого тика, длина tickCount + 1.
+ * @property {Int32Array} [eventCauses] Root event index for each explicitly captured action and its consequences.
+ * @property {Int32Array} projectileEventRanges Optional [first, end) event range per landing, for presentation only.
+ * @property {Uint8Array} projectileKinds Visual kind per projectile: 0 arrow, 1 fire arrow, 2 fireball.
+ * @property {(number[]|null)[]} [projectileAreaCells] Actual affected cells per projectile, including empty cells, for replay VFX.
+ * @property {Int32Array} [battlefieldEffectChanges] Global effect history: tick, battlefield-effect index, remaining pulses (-1 indefinite, 0 removed), caster.
+ * @property {string[]} battlefieldEffectIds Independent effect IDs used by battlefieldEffectChanges and EVENT_STORM.
+ * @property {{tick:number, side:number, kind:string, id:string}[]} battlePlanActivations
+ * @property {string[]} spellIds EVENT_CAST spell indices resolve to these IDs.
  * @property {Int32Array} projectiles Плоский список снарядов, stride PROJECTILE_STRIDE.
  * @property {Int32Array} projTickStart Индекс первого снаряда, выпущенного в каждом тике, длина tickCount + 1.
  * @property {Int32Array} corpses Плоский список трупов, stride CORPSE_STRIDE: юнит, клетка, тик смерти.
@@ -288,6 +283,8 @@ const MOVE_COST_DIAG = 3;
 /**
  * @typedef {object} BattleSolver
  * @property {(maxTicks: number) => boolean} step Считает до maxTicks тиков. Возвращает true, когда бой окончен.
+ * @property {(maxTicks: number) => Promise<boolean>} stepAsync Считает порцию с необязательным пулом Workers.
+ * @property {() => {prepared:number,reused:number}} navigationStats
  * @property {() => boolean} isFinished
  * @property {() => number} tick Сколько тиков уже посчитано.
  * @property {() => [number, number]} alive Живых юнитов на каждой стороне.
@@ -295,13 +292,32 @@ const MOVE_COST_DIAG = 3;
  * @property {() => BattleRecord} result Запись боя. Доступна только после окончания.
  */
 
+export const MAX_UNITS_PER_SIDE = 10_000;
+
 /**
  * Пошаговый расчёт боя.
  * @param {BattleSetup} setup
  * @param {number} seed
+ * @param {{navigationPool?: object}} [options] Optional per-solver field Worker pool.
  * @returns {BattleSolver}
  */
-export function createBattleSolver(setup, seed) {
+export function createBattleSolver(setup, seed, options = {}) {
+	const battlePlans = [0, 1].map(side => new Map(
+		normalizeBattlePlan(setup.battlePlans?.[side]).map(entry => [entry.turn, entry]),
+	));
+	const battlePlanActivations = [], usedEdicts = new Set();
+	const forceAssault = [false, false], armyTargetPriority = [null, null];
+	// Formations must fit in full. Raw benchmark fixtures retain their independent-unit cap.
+	const sideCounts = [0, 0];
+	if (setup.squads) {
+		const squadIds=new Set(setup.squads.map(s=>s.id));
+		for (const spawn of setup.units) {
+			if (++sideCounts[spawn.side] > MAX_UNITS_PER_SIDE) throw new Error('Army exceeds unit limit');
+			const def=UNIT_TYPE_LIST[unitTypeIndex(spawn.type)];
+			if(spawn.squadId&&!squadIds.has(spawn.squadId))throw new Error('Unknown squad');
+			if(!spawn.squadId&&!def.officer)throw new Error('Initial regular soldiers require a squad');
+		}
+	} else setup = {...setup, units: setup.units.filter(spawn => sideCounts[spawn.side]++ < MAX_UNITS_PER_SIDE)};
 	const grid = new Grid(setup.width, setup.height);
 	const cellCount = grid.cellCount;
 	const width = setup.width;
@@ -319,8 +335,9 @@ export function createBattleSolver(setup, seed) {
 	for (let i = 0; i < fighterCount; i++) {
 		const spawn = setup.units[i];
 		const def = UNIT_TYPE_LIST[unitTypeIndex(spawn.type)];
-		const size = footprintOf(def);
+		let size = footprintOf(def);
 		fighterSize[i] = size;
+		if (spawn.mountedOn !== undefined) { fighterSlot[i] = FULL_SLOT; continue; }
 		if (size === 1) {
 			fighterSlot[i] = grid.place(spawn.cell, spawn.side, i, def.volume);
 			continue;
@@ -339,46 +356,67 @@ export function createBattleSolver(setup, seed) {
 	const trees = planTrees(grid, setup.treeDensity ?? 0, createTreeRng(seed));
 
 	// Деревья идут следом за бойцами. У них нет хода и атаки, поэтому в очередь ходов они не попадают.
-	const n = fighterCount + trees.length;
-	const side = new Uint8Array(n);
-	const typeIdx = new Uint8Array(n);
-	const cell = new Int32Array(n);
-	const slot = new Uint8Array(n);
-	const hp = new Int32Array(n);
+	let n = fighterCount + trees.length;
+	let unitCapacity = n;
+	const spawnInitial = new Map();
+	let side = new Uint8Array(n);
+	let typeIdx = new Uint8Array(n);
+	let cell = new Int32Array(n);
+	let slot = new Uint8Array(n);
+	let hp = new Int32Array(n);
 	/** Броня не тратится: каждый удар оружия теряет столько урона, сколько здесь записано. Яд проходит мимо. */
-	const armor = new Uint8Array(n);
+	let armor = new Uint8Array(n);
 	/** Откат оружия в ходах: weaponCd[u * maxWeapons + k] для k-го оружия того, кто им бьёт.
 	 * У лошади со всадником откат лежит на лошади, а оружие берётся у всадника. */
-	const weaponCd = new Int32Array(n * maxWeapons);
+	let weaponCd = new Int32Array(n * maxWeapons);
+	const magic = createMagicSystem();
+	const mageBehavior = createMageBehavior(magic, rng);
+	const battlefieldEffects = createBattlefieldEffects();
+	const battlefieldEffectIds = BATTLEFIELD_EFFECT_LIST.map(effect => effect.id);
+	const battlefieldEffectChanges = [];
+	let castTick = new Int8Array(n).fill(-1);
+	const projectileKinds = [];
+	const projectileAreaCells = [];
+	const shotAreaCount = [];
+	const projectileEventRanges = [];
+	const projectileLaunchEvents = [];
+	const effectChangeEvents = [];
+	const eventCauses = [];
+	let actionRoot = -1;
+	const battlefieldEffectChangeEvents = [];
+	const shotCanStick = [];
+	const shotCellDamage = [];
+	const spellIds = SPELL_LIST.map(spell => spell.id);
 	/** Стрелы дальнего оружия: ammo[u * maxWeapons + k]. У ближнего и специального не используется. */
-	const ammo = new Int32Array(n * maxWeapons);
+	let ammo = new Int32Array(n * maxWeapons);
 	/** Сторона квадрата юнита (footprint). 1 — обычный и великан, 2 — гигант (2×2), 3 — титан (3×3). */
-	const size = new Uint8Array(n).fill(1);
+	let size = new Uint8Array(n).fill(1);
 	/**
-	 * Счётчики эффектов: effectStacks[u * effectCount + index]. Индекс — порядок в config/effects.json.
+	 * Счётчики эффектов: effectStacks[u * effectCount + index]; -1 бессрочно, 0 нет, >0 срок. Индекс — порядок в config/effects.json.
 	 * Яд списывается в начале хода. Изменения счётчиков сохраняются отдельно для окна юнита и перемотки.
 	 */
 	const effectCount = EFFECT_LIST.length;
-	const effectStacks = new Int32Array(n * effectCount);
+	let effectStacks = new Int32Array(n * effectCount);
 	/** Presentation history: tick, unit, effect index, resulting stack count. */
 	const effectChanges = [];
 	/** Счётчики на начало хода, до попаданий этого тика. Срабатывает только то, что уже висело. */
-	const dueEffects = new Int32Array(n * effectCount);
-	const alive = new Uint8Array(n).fill(1);
+	let dueEffects = new Int32Array(n * effectCount);
+	let alive = new Uint8Array(n).fill(1);
 	/** 0 — смотрит вправо (спрайт как нарисован), 1 — влево. Левая сторона начинает вправо, правая влево. */
-	const flip = new Uint8Array(n);
+	let flip = new Uint8Array(n);
 	/** 1 — показан второй комплект спрайтов (см. EVENT_STANCE). У лучника это ближний бой, у лошади — всадник. */
-	const stance = new Uint8Array(n);
+	let stance = new Uint8Array(n);
 	/** Лучники с комплектом ближнего боя: для них проверяется смена комплекта в конце каждого тика. */
 	const meleeUnits = [];
 	/** Всадник: номер лошади, на которой он сидит, или -1. Всадник в седле не стоит в сетке. */
-	const mountOf = new Int32Array(n).fill(-1);
+	let mountOf = new Int32Array(n).fill(-1);
 	/** Лошадь: номер всадника в седле, или -1 (лошадь без всадника). */
-	const riderOf = new Int32Array(n).fill(-1);
+	let riderOf = new Int32Array(n).fill(-1);
 	/** Есть ли в бою лошади: без них поиск свободной лошади всаднику не нужен. */
 	let hasHorses = false;
 	const liveCount = [0, 0];
 	const totalCount = [0, 0];
+	const initialArmyCount = [0, 0], armyLosses = [0, 0];
 
 	for (let i = 0; i < fighterCount; i++) {
 		const spawn = setup.units[i];
@@ -399,11 +437,23 @@ export function createBattleSolver(setup, seed) {
 		if (UNIT_TYPE_LIST[t].mount) hasHorses = true;
 		liveCount[spawn.side]++;
 		totalCount[spawn.side]++;
+		if (spawn.member !== false) initialArmyCount[spawn.side]++;
+	}
+	for (let i=0;i<fighterCount;i++) {
+		const horse=setup.units[i].mountedOn;
+		if(horse===undefined) continue;
+		if(horse<0||horse>=fighterCount||!UNIT_TYPE_LIST[typeIdx[horse]].mount||side[horse]!==side[i]||riderOf[horse]>=0) throw new Error('Invalid mounted pair');
+		mountOf[i]=horse; riderOf[horse]=i; stance[horse]=1;
+		for(let k=0;k<UNIT_TYPE_LIST[typeIdx[i]].weapons.length;k++) ammo[horse*maxWeapons+k]=ammo[i*maxWeapons+k];
 	}
 	trees.forEach((tree, k) => {
 		const i = fighterCount + k;
 		const t = unitTypeIndex(tree.type);
-		grid.placeNeutral(tree.cell, i, UNIT_TYPE_LIST[t].volume, tree.slot);
+		const footprint = footprintOf(UNIT_TYPE_LIST[t]);
+		for (let dy = 0; dy < footprint; dy++) for (let dx = 0; dx < footprint; dx++) {
+			grid.placeNeutral(tree.cell + dy * width + dx, i, UNIT_TYPE_LIST[t].volume, tree.slot);
+		}
+		size[i] = footprint;
 		side[i] = SIDE_NEUTRAL;
 		typeIdx[i] = t;
 		cell[i] = tree.cell;
@@ -445,43 +495,40 @@ export function createBattleSolver(setup, seed) {
 
 	/** Поля дальности: fields[s] — клетки до ближайшего врага стороны s (шаг в любую сторону стоит 1). */
 	const fields = [new Int32Array(cellCount), new Int32Array(cellCount)];
-	/** Поля хода: диагональный шаг дороже прямого. По ним выбирается клетка шага. */
-	const moveFields = [new Int32Array(cellCount), new Int32Array(cellCount)];
 	const queue = new Int32Array(cellCount);
-	/** Списки клеток поля хода по цене. Индекс — цена, значение — голова списка moveNext. */
-	const moveHead = new Int32Array(2 * (width + height) + 1);
-	const moveNext = new Int32Array(cellCount);
-	const order = new Int32Array(n);
+	let order = new Int32Array(n);
 	/** Сколько бойцов записано в order на текущий ход. */
 	let orderCount = 0;
 	/** Тик хода для оружия: weaponTick[u * maxWeapons + k]. -1 — это оружие в этом ходе не назначено. */
-	const weaponTick = new Int8Array(n * maxWeapons);
+	let weaponTick = new Int8Array(n * maxWeapons);
 	/** 1 — в этом ходе удар уже нанесён. Обычный юнит дальше не шагает. У Быстрого удар гасит только шаг того же тика. */
-	const struck = new Uint8Array(n);
+	let struck = new Uint8Array(n);
 	/**
 	 * Попытка шага в этом ходе уже была.
 	 * Обычный юнит: бит 0 — первая половина, бит 1 — вторая.
 	 * Быстрый: бит тика хода 0..3.
 	 * Медленный: бит 0 — единственный шаг хода.
 	 */
-	const stepMask = new Uint8Array(n);
+	let stepMask = new Uint8Array(n);
 	/** 1 — черта Быстрый, шаг каждый тик хода. Считается по типу один раз: черта не снимается. */
-	const fast = new Uint8Array(n);
+	let fast = new Uint8Array(n);
 	/** 1 — черта Медленный, один шаг за ход. */
-	const slow = new Uint8Array(n);
+	let slow = new Uint8Array(n);
 	for (let u = 0; u < n; u++) {
 		const def = UNIT_TYPE_LIST[typeIdx[u]];
 		if (hasTrait(def, TRAIT_FAST)) fast[u] = 1;
 		if (hasTrait(def, TRAIT_SLOW)) slow[u] = 1;
 	}
 	/** 1 — юнита вытолкнули, до конца хода он не шагает. */
-	const stepLocked = new Uint8Array(n);
+	let stepLocked = new Uint8Array(n);
 	/** Буфер готового оружия при назначении тиков: номер в списке weapons того, кто бьёт. */
 	const readyBuf = new Int8Array(TICKS_PER_TURN);
 	/** Урон выпущенной стрелы. Индекс совпадает с номером снаряда: урон читается при падении. */
 	const shotDamageMin = [];
 	/** @type {number[]} */
 	const shotDamageMax = [];
+	/** @type {string[]} Damage type is captured when the projectile is fired. */
+	const shotDamageType = [];
 	/** Эффекты выпущенной стрелы. Индекс совпадает с номером снаряда, накладываются при падении. */
 	/** @type {(import('../data/weapons.js').WeaponEffectGrant[] | undefined)[]} */
 	const shotEffects = [];
@@ -490,6 +537,7 @@ export function createBattleSolver(setup, seed) {
 
 	/** @type {number[]} */
 	const events = [];
+	const eventDamageTypes = [];
 	/** @type {number[]} */
 	const tickEventStart = [0];
 	/** @type {number[]} Плоский список снарядов, stride PROJECTILE_STRIDE. */
@@ -510,23 +558,104 @@ export function createBattleSolver(setup, seed) {
 	/** @type {Keyframe[]} */
 	const keyframes = [];
 
+	const priorityFields=new Map();
+	const preparePriorityField = (side, priority) => {
+		const key = `${side}:${priority}`;
+		if (!priorityFields.has(key)) priorityFields.set(key, {distance:new Int32Array(cellCount)});
+	};
+	for(const def of setup.squads??[]) {
+		const priority=def.targetPriority??'nearest';
+		if(priority==='nearest')continue;
+		preparePriorityField(def.side, priority);
+	}
+	const priorityOf=u=>armyTargetPriority[side[u]]??squadController.targetPriority(u);
+	const preferredFields=u=>priorityFields.get(`${side[u]}:${priorityOf(u)}`);
+	const squadController = createSquadController(setup.squads ?? [], setup.units, {
+		width,height,seed,neighbors:grid.neighbors,
+		count:()=>n, alive:u=>!!alive[u], side:u=>side[u], cell:u=>cell[u], mounted:u=>mountOf[u]>=0,
+		active:u=>canAct(u), contact:u=>findTarget(u,1-side[u])>=0,
+		enemyDistance:u=>fields[side[u]][cell[u]],
+		aim:(u,range)=>findShotCell(cell[u],1-side[u],range,priorityOf(u)),
+		ammo:u=>fightingWeapons(u).some((w,k)=>w.kind==='ranged'&&ammo[u*maxWeapons+k]>0),
+		range:u=>u===undefined?1:Math.max(1,...fightingWeapons(u).filter((w,k)=>w.kind==='ranged'&&ammo[u*maxWeapons+k]>0).map(w=>w.range??1)),
+		spellRange:u=>magic.rangeOf(fightingDef(u).spells??[]),
+		cooldown:u=>Math.max(1,...fightingWeapons(u).filter(w=>w.kind==='ranged').map(w=>w.attackTurns)),
+		speed:u=>fast[u]?4:slow[u]?1:2,
+		enemyAt:(c,s)=>grid.side[c]===1-s,
+		terrain:(c,type)=>{const d=UNIT_TYPE_LIST[unitTypeIndex(type)];return hasTrait(d,TRAIT_JUGGERNAUT)||grid.neutral[c]+(d.rider?3:d.volume)<=3;},
+	});
+ const navigation=createNavigation({width,height,neighbors:grid.neighbors,neutral:c=>grid.neutral[c],
+  canCrush:u=>canCrush(UNIT_TYPE_LIST[typeIdx[u]]),volume:u=>UNIT_TYPE_LIST[typeIdx[u]].volume,
+  footprint:u=>size[u],squad:u=>squadController.index(u)});
+ const navigationStep=(u,s,reachField,advancing=false,goal=null)=>{
+  const from=cell[u],sz=size[u],def=UNIT_TYPE_LIST[typeIdx[u]];
+  if(goal===null&&(sz>1?blockMin(reachField,from,sz):reachField[from])<=(advancing?1:reachOf(u)))return false;
+  if(goal!==null)goal={...goal,value:Math.min(goal.value,(goal.axis==='x'?width:height)-sz)};
+  const priority=preferredFields(u)?.distance[from]>=0?priorityOf(u):'nearest';
+  const key=goal===null?`enemy:${s}:${priority}`:`line:${goal.axis}:${goal.value}`;
+  // Enemy squares are terminal targets; seed every legal attack-adjacent anchor too.
+  const seeds=function*(){
+   if(goal!==null){for(let c=0;c<cellCount;c++)if((goal.axis==='x'?c%width:Math.floor(c/width))===goal.value)yield c;}
+   else for(let c=0;c<cellCount;c++)if(hasLivingEnemy(c,1-s,priority)) {
+    const x=c%width,y=Math.floor(c/width);
+    for(let dy=-sz;dy<=1;dy++)for(let dx=-sz;dx<=1;dx++)if(x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height)yield (y+dy)*width+x+dx;
+   }
+  };
+  const field=navigation.field(u,key,seeds,goal!==null);
+  let direct=-1;
+  if(goal!==null){
+   const straight=from+(goal.axis==='x'?Math.sign(goal.value-from%width):Math.sign(goal.value-Math.floor(from/width))*width);
+   if(straight>=0&&straight<cellCount&&field[straight]>=0&&field[straight]<field[from]){
+    const allowed=sz>1?blockFits(straight,sz,width,height)&&canStepBlock(u,from,straight,s,sz):canStep(straight,s,def);
+    if(allowed)direct=straight;
+    else if(tickCount%2===0)return false;
+   }
+  }
+  const best=direct>=0?direct:navigation.choose(u,from,field,nb=>sz>1?blockFits(nb,sz,width,height)&&canStepBlock(u,from,nb,s,sz):canStep(nb,s,def),nb=>grid.used[nb]-grid.neutral[nb],goal===null&&!advancing&&(sz>1?blockMin(fields[s],from,sz):fields[s][from])>3);
+  if(best<0)return false;
+  if(sz>1)moveBlock(u,s,best,sz,reachField);
+  else {crushTrees(u,best);if(hasTrait(def,TRAIT_PUSHING)&&!grid.canEnter(best,s,def.volume))moveLarge(u,s,best,reachField);else relocate(u,best,s);}
+  return true;
+ };
+
+	let resolvingSquadSteps=false;
+	const pendingSquadSteps=new Map();
+	const marchMoves=[];
+	let marchingUnit=-1;
 	const snapshot = (tick) => ({
 		tick,
-		cell: cell.slice(),
-		slot: slot.slice(),
-		hp: hp.slice(),
-		alive: alive.slice(),
-		flip: flip.slice(),
-		stance: stance.slice(),
-		mounted: Uint8Array.from(mountOf, (horse) => (horse >= 0 ? 1 : 0)),
-		rider: riderOf.slice(),
+		cell: cell.slice(0, n),
+		slot: slot.slice(0, n),
+		hp: hp.slice(0, n),
+		alive: alive.slice(0, n),
+		flip: flip.slice(0, n),
+		stance: stance.slice(0, n),
+		mounted: Uint8Array.from(mountOf.subarray(0, n), (horse) => (horse >= 0 ? 1 : 0)),
+		rider: riderOf.slice(0, n),
+		squads: squadController.snapshot(),
 	});
 	keyframes.push(snapshot(0));
 
+	// One explicit action scope owns every emitted event, status and projectile, regardless of content ID.
+	const captureAction = execute => {
+		if (actionRoot >= 0) return execute();
+		actionRoot = events.length / EVENT_STRIDE;
+		try { return execute(); } finally { actionRoot = -1; }
+	};
 	const push = (type, unit, a, b, c) => {
+		eventCauses.push(actionRoot >= 0 ? actionRoot : events.length / EVENT_STRIDE);
 		events.push(type, unit, a, b, c);
+		if (type === EVENT_SHOOT) projectileLaunchEvents[a] = actionRoot >= 0 ? actionRoot : events.length / EVENT_STRIDE - 1;
 	};
 
+	const recordEffectChange = (tick, unit, effect, value, cause = actionRoot >= 0 ? actionRoot : events.length / EVENT_STRIDE - 1) => {
+		effectChanges.push(tick, unit, effect, value);
+		effectChangeEvents.push(cause >= tickEventStart[tickCount] ? cause : -1);
+	};
+	const recordBattlefieldChange = (tick, effect, remaining, source, cause = actionRoot >= 0 ? actionRoot : events.length / EVENT_STRIDE - 1) => {
+		battlefieldEffectChanges.push(tick, effect, remaining, source);
+		battlefieldEffectChangeEvents.push(cause >= tickEventStart[tickCount] ? cause : -1);
+	};
 	/**
 	 * Событие шага и разворот в сторону шага.
 	 * @param {number} u
@@ -535,9 +664,11 @@ export function createBattleSolver(setup, seed) {
 	 * @param {number} newSlot
 	 */
 	const pushMove = (u, from, to, newSlot) => {
+		navigation.record(u,from,to);
 		faceHorizontal(flip, u, from, to, width);
 		// Всадник едет вместе с лошадью: его клетка всегда совпадает с клеткой лошади.
 		if (riderOf[u] >= 0) cell[riderOf[u]] = to;
+		if(u===marchingUnit)marchMoves.push(events.length / EVENT_STRIDE);
 		push(EVENT_MOVE, u, from, to, newSlot);
 	};
 
@@ -549,11 +680,11 @@ export function createBattleSolver(setup, seed) {
 		);
 
 	/** Клетка с живым врагом: умирающие сохраняют сторону клетки, но уже не привлекают бойцов. */
-	const hasLivingEnemy = (c, enemySide) => {
+	const hasLivingEnemy = (c, enemySide, priority='nearest') => {
 		if (grid.side[c] !== enemySide) return false;
 		for (let s = 0; s < MAX_UNITS_PER_CELL; s++) {
 			const id = grid.slots[c * MAX_UNITS_PER_CELL + s];
-			if (id >= 0 && alive[id] && side[id] === enemySide) return true;
+			if (id >= 0 && alive[id] && side[id] === enemySide && (priority==='nearest'||targetCategory(fightingDef(id))===priority)) return true;
 		}
 		return false;
 	};
@@ -565,12 +696,12 @@ export function createBattleSolver(setup, seed) {
 		return false;
 	};
 	/** Поле дальности до живых врагов, multi-source BFS по восьми направлениям. */
-	const computeField = (enemySide, field) => {
+	const computeField = (enemySide, field, priority='nearest') => {
 		field.fill(-1);
 		let head = 0;
 		let tail = 0;
 		for (let c = 0; c < cellCount; c++) {
-			if (hasLivingEnemy(c, enemySide)) {
+			if (hasLivingEnemy(c, enemySide, priority)) {
 				field[c] = 0;
 				queue[tail++] = c;
 			}
@@ -589,42 +720,6 @@ export function createBattleSolver(setup, seed) {
 	};
 
 	/**
-	 * Заполняет поле хода до клеток врага. Прямой шаг стоит MOVE_COST_ORTHO, диагональный — MOVE_COST_DIAG.
-	 * Сначала прямые соседи, потом диагональные: прямой шаг дешевле, и первая запись цены уже окончательная.
-	 * @param {number} enemySide
-	 * @param {Int32Array} field
-	 */
-	const computeMoveField = (enemySide, field) => {
-		field.fill(-1);
-		moveHead.fill(-1);
-		let maxSeen = 0;
-		for (let c = 0; c < cellCount; c++) {
-			if (!hasLivingEnemy(c, enemySide)) continue;
-			field[c] = 0;
-			moveNext[c] = moveHead[0];
-			moveHead[0] = c;
-		}
-		const relax = (dist, dirs, cost) => {
-			const step = dist + cost;
-			for (let c = moveHead[dist]; c >= 0; c = moveNext[c]) {
-				const base = c * 8;
-				for (let i = 0; i < dirs.length; i++) {
-					const nb = grid.neighbors[base + dirs[i]];
-					if (nb < 0 || field[nb] !== -1) continue;
-					field[nb] = step;
-					moveNext[nb] = moveHead[step];
-					moveHead[step] = nb;
-					if (step > maxSeen) maxSeen = step;
-				}
-			}
-		};
-		for (let dist = 0; dist <= maxSeen; dist++) {
-			relax(dist, ORTHO_NEIGHBOR_DIRS, MOVE_COST_ORTHO);
-			relax(dist, DIAG_NEIGHBOR_DIRS, MOVE_COST_DIAG);
-		}
-	};
-
-	/**
 	 * Самый слабый враг в соседних клетках, или -1.
 	 * @param {number} u
 	 * @param {number} enemySide
@@ -635,6 +730,7 @@ export function createBattleSolver(setup, seed) {
 		const ax = anchor % width;
 		const ay = (anchor - ax) / width;
 		const sz = size[u];
+		const priority = priorityOf(u);
 		let best = -1;
 		// Соседи всех клеток квадрата: гигант или титан бьёт врага, который касается любой его клетки.
 		for (let dy = 0; dy < sz; dy++) {
@@ -646,9 +742,10 @@ export function createBattleSolver(setup, seed) {
 					for (let s = 0; s < 3; s++) {
 						const id = grid.slots[nb * 3 + s];
 						// Деревья в клетке врага не цели: их не бьют.
-						if (id >= 0 && alive[id] && side[id] !== SIDE_NEUTRAL && (best < 0 || hp[id] < hp[best])) {
-							best = id;
-						}
+						if(id<0||!alive[id]||side[id]===SIDE_NEUTRAL)continue;
+						const preferred=priority!=='nearest'&&targetCategory(fightingDef(id))===priority;
+						const previous=best>=0&&priority!=='nearest'&&targetCategory(fightingDef(best))===priority;
+						if(best<0||preferred>previous||(preferred===previous&&hp[id]<hp[best]))best=id;
 					}
 				}
 			}
@@ -664,7 +761,11 @@ export function createBattleSolver(setup, seed) {
 	 * @param {number} range
 	 * @returns {number} Клетка или -1.
 	 */
-	const findShotCell = (from, enemySide, range) => {
+	const findShotCell = (from, enemySide, range, priority='nearest') => {
+		if(priority!=='nearest'){const preferred=findShotCellMatching(from,enemySide,range,priority);if(preferred>=0)return preferred;}
+		return findShotCellMatching(from,enemySide,range,'nearest');
+	};
+	const findShotCellMatching = (from, enemySide, range, priority) => {
 		const x0 = from % width;
 		const y0 = Math.floor(from / width);
 		for (let d = 1; d <= range; d++) {
@@ -679,7 +780,7 @@ export function createBattleSolver(setup, seed) {
 					const x = x0 + dx;
 					if (x < 0 || x >= width) continue;
 					const c = y * width + x;
-					if (!hasLivingEnemy(c, enemySide)) continue;
+					if (!hasLivingEnemy(c, enemySide, priority)) continue;
 					ties++;
 					if (rng.int(ties) === 0) best = c;
 				}
@@ -709,28 +810,50 @@ export function createBattleSolver(setup, seed) {
 
 	/** @type {number[]} Бойцы, чьи слоты удерживаются до завершения перехода смерти. */
 	const dying = [];
-	const deathRelease = new Int32Array(n);
+	let deathRelease = new Int32Array(n);
 	let lastDeathEnd = 0;
+	// Resolve temporary effect defenses at impact time; base defenses are shared per type.
+	const baseDamageModifiers = UNIT_TYPE_LIST.map(def => combineDamageModifiers([
+		def.damageModifiers, ...(def.traits ?? []).map(id => traitById(id).damageModifiers),
+	]));
+	const modifierEffects = EFFECT_LIST.filter(effect => effect.damageModifiers);
+	const defensesFor = target => {
+		const base = baseDamageModifiers[typeIdx[target]];
+		if (!modifierEffects.length) return base;
+		const sources = [base];
+		for (const effect of modifierEffects) {
+			if (isEffectActive(effectStacks[target * effectCount + effect.index])) sources.push(effect.damageModifiers);
+		}
+		return sources.length === 1 ? base : combineDamageModifiers(sources);
+	};
 	/**
 	 * Наносит урон юниту. При смерти исключает из боя сразу, слоты удерживает DEATH_TICKS тиков.
 	 * Броня цели вычитается из урона оружия.
-	 * Яд (EVENT_POISON) идёт целиком, мимо брони. Если после брони от удара ничего не осталось,
+	 * Периодический яд явно обходит броню; тип урона задаёт сопротивление и избегание.
+	 * Событие проигрывания не определяет защиту. Если после брони от удара ничего не осталось,
 	 * здоровье не меняется и пишется отбитие брони.
 	 * Всадник в седле не стоит в сетке, поэтому его смерть клетку не трогает.
 	 * Гибель лошади под всадником спешивает его в той же клетке.
 	 * @param {number} target
 	 * @param {number} damage
+	 * @param {string} damageType
+	 * @param {{event?:number, bypassArmor?:boolean}} [options]
 	 */
-	const dealDamage = (target, damage, type = EVENT_DAMAGE) => {
+	const dealDamage = (target, damage, damageType, { event = EVENT_DAMAGE, bypassArmor = false, canAvoid = true } = {}) => captureAction(() => {
 		if (!alive[target]) return;
-		const dealt = type === EVENT_POISON ? damage : damage - armor[target];
-		if (dealt <= 0) {
-			push(EVENT_ARMOR, target, damage, hp[target], cell[target]);
+		const result = resolveDamage({ amount: damage, type: damageType, armor: armor[target], bypassArmor, canAvoid }, defensesFor(target), () => rng.float());
+		if (result.outcome === 'none') return;
+		const dealt = result.amount;
+		if (result.outcome !== 'damage') {
+			const blockedEvent = result.outcome === 'avoided' ? EVENT_AVOID : result.outcome === 'resisted' || result.outcome === 'immune' ? EVENT_RESIST : EVENT_ARMOR;
+			eventDamageTypes[events.length / EVENT_STRIDE] = damageType;
+			push(blockedEvent, target, damage, hp[target], cell[target]);
 			return;
 		}
 		hp[target] -= dealt;
 		const left = Math.max(0, hp[target]);
-		push(type, target, dealt, left, cell[target]);
+		eventDamageTypes[events.length / EVENT_STRIDE] = damageType;
+		push(event, target, dealt, left, cell[target]);
 		if (hp[target] > 0) return;
 
 		alive[target] = 0;
@@ -749,25 +872,30 @@ export function createBattleSolver(setup, seed) {
 			dying.push(target);
 		}
 		liveCount[side[target]]--;
+		if (target < fighterCount && setup.units[target].member !== false) armyLosses[side[target]]++;
 		push(EVENT_DEATH, target, deathCell, 0, 0);
+		battlefieldEffects.cancelBySource(target, (effect, remaining, source) => {
+			recordBattlefieldChange(tickCount, battlefieldEffectIds.indexOf(effect.id), remaining, source);
+		});
 		// Труп остаётся в клетке смерти, но не больше MAX_CORPSES_PER_CELL. Лишние не появляются.
-		if (corpsesInCell[deathCell] < MAX_CORPSES_PER_CELL) {
+		if (!UNIT_TYPE_LIST[typeIdx[target]].noCorpse && corpsesInCell[deathCell] < MAX_CORPSES_PER_CELL) {
 			corpsesInCell[deathCell]++;
 			corpses.push(target, deathCell, tickCount);
 		}
-	};
+	});
 
 	/**
 	 * Удар по юниту. Лошадь со всадником получает удар с шансом MOUNT_RIDER_HIT_CHANCE по всаднику, иначе по лошади.
 	 * Случайность тратится только для лошади со всадником, поэтому остальные бои не меняются.
 	 * @param {number} target
 	 * @param {number} damage
+	 * @param {string} damageType
 	 * @returns {number} Кто получил удар: всадник или сама цель.
 	 */
-	const strike = (target, damage) => {
+	const strike = (target, damage, damageType) => {
 		const rider = riderOf[target];
 		const victim = rider >= 0 && rng.float() < MOUNT_RIDER_HIT_CHANCE ? rider : target;
-		dealDamage(victim, damage);
+		dealDamage(victim, damage, damageType);
 		return victim;
 	};
 
@@ -815,6 +943,28 @@ export function createBattleSolver(setup, seed) {
 		return pick < 0 ? aim : pick;
 	};
 
+	/** Shared projectile delivery; visual kind never controls damage or sticking. */
+	const launchProjectile = (u, aim, payload, kind, canStick = false) => {
+		const from = cell[u];
+		const landCell = scatterLanding(aim, cellDistance(from, aim), payload.range);
+		const landTick = tickCount + Math.max(1, Math.ceil(cellDistance(from, landCell) / ARROW_SPEED));
+		const index = projectiles.length / PROJECTILE_STRIDE;
+		shotDamageMin.push(payload.damageMin);
+		shotDamageMax.push(payload.damageMax);
+		shotDamageType.push(payload.damageType);
+		shotEffects.push(payload.effects);
+		projectileKinds.push(kind);
+		shotAreaCount.push(payload.areaCells ?? 1);
+		projectileAreaCells.push(null);
+		projectileEventRanges.push(-1, -1);
+		projectileLaunchEvents.push(actionRoot);
+		shotCanStick.push(canStick);
+		shotCellDamage.push(payload.handler === 'projectile_cell');
+		projectiles.push(u, from, landCell, tickCount, landTick, -1, -1, 0);
+		(landings[landTick] ??= []).push(index);
+		inFlight++;
+		return index;
+	};
 	/**
 	 * Выпускает стрелу в ближайшую клетку с врагом, но падает она в клетку с учётом разброса.
 	 * Стрела летит ceil(расстояние до клетки падения / скорость) тиков, минимум 1.
@@ -824,43 +974,48 @@ export function createBattleSolver(setup, seed) {
 	 * @param {number} weaponIndex Номер этого оружия в списке того, кто стреляет.
 	 * @returns {boolean} true, если выстрел был.
 	 */
-	const shoot = (u, enemy, weapon, weaponIndex) => {
+	const shoot = (u, enemy, weapon, weaponIndex) => captureAction(() => {
 		// После лимита тиков новые выстрелы не начинаются, чтобы бой точно закончился.
 		if (tickCount >= MAX_TICKS) return false;
 		const from = cell[u];
 		const range = weapon.range ?? 1;
-		const aim = findShotCell(from, enemy, range);
+		const aim = squadController.coordinated(u) ? squadController.aim(u,range) : findShotCell(from, enemy, range, priorityOf(u));
 		if (aim < 0) return false;
 		// Стрела тратится, как только выпущена: промах тоже стоит стрелы.
 		ammo[u * maxWeapons + weaponIndex]--;
 
-		const landCell = scatterLanding(aim, cellDistance(from, aim), range);
-		const flight = Math.max(1, Math.ceil(cellDistance(from, landCell) / ARROW_SPEED));
-		const landTick = tickCount + flight;
-		const index = projectiles.length / PROJECTILE_STRIDE;
-		shotDamageMin.push(weapon.damageMin);
-		shotDamageMax.push(weapon.damageMax);
-		shotEffects.push(weapon.effects);
-		// Точка падения и жертва выбираются при падении, поэтому пока -1.
-		projectiles.push(u, from, landCell, tickCount, landTick, -1, -1, 0);
-		(landings[landTick] ??= []).push(index);
-		inFlight++;
+		const index = launchProjectile(u, aim, weapon, 0, true);
 		faceHorizontal(flip, u, from, aim, width);
 		push(EVENT_SHOOT, u, index, aim, 0);
 		return true;
-	};
+	});
 
 	/**
 	 * Стрела упала в клетку падения: выбирается случайная точка клетки (слот). Если там стоит живой юнит
 	 * любой стороны, он получает урон. Снаряд нейтральный, поэтому бьёт и по своим. Иначе стрела промахивается.
 	 * @param {number} index Индекс снаряда.
 	 */
-	const resolveLanding = (index) => {
+	const resolveLanding = (index) => captureAction(() => {
 		const at = index * PROJECTILE_STRIDE;
 		const shooter = projectiles[at];
 		const landCell = projectiles[at + 2];
 		inFlight--;
 
+		if (shotCellDamage[index]) {
+			projectiles[at + 5] = 1;
+			const victims = new Set();
+			const affected = areaCells(landCell, width, height, shotAreaCount[index], max => rng.int(max));
+			projectileAreaCells[index] = affected;
+			for (const targetCell of affected) for (let slot = 0; slot < MAX_UNITS_PER_CELL; slot++) {
+				const victim = grid.slots[targetCell * MAX_UNITS_PER_CELL + slot];
+				if (victim >= 0 && alive[victim] && side[victim] !== SIDE_NEUTRAL) victims.add(victim);
+			}
+			for (const victim of victims) {
+				dealDamage(victim, rng.range(shotDamageMin[index], shotDamageMax[index]), shotDamageType[index]);
+				applyEffects(victim, shotEffects[index]);
+			}
+			return;
+		}
 		const point = rng.int(MAX_UNITS_PER_CELL);
 		projectiles[at + 5] = point;
 
@@ -871,17 +1026,17 @@ export function createBattleSolver(setup, seed) {
 		if (victim >= 0) {
 			// Дерево останавливает стрелу, но урона не получает: стрела пропадает.
 			if (side[victim] === SIDE_NEUTRAL || !alive[victim]) return;
-			const hit = strike(victim, rng.range(shotDamageMin[index], shotDamageMax[index]));
+			const hit = strike(victim, rng.range(shotDamageMin[index], shotDamageMax[index]), shotDamageType[index]);
 			applyEffects(hit, shotEffects[index]);
 			return;
 		}
 
 		// Промах: стрела втыкается в землю с малым шансом и только если в клетке есть место для неё.
-		if (rng.float() < ARROW_STUCK_CHANCE && stuckInCell[landCell] < MAX_STUCK_ARROWS_PER_CELL) {
+		if (shotCanStick[index] && rng.float() < ARROW_STUCK_CHANCE && stuckInCell[landCell] < MAX_STUCK_ARROWS_PER_CELL) {
 			stuckInCell[landCell]++;
 			projectiles[at + 7] = 1;
 		}
-	};
+	});
 
 	/**
 	 * Может ли юнит шагнуть в клетку. Толкающий идёт и в клетку со своими обычными,
@@ -1050,6 +1205,7 @@ export function createBattleSolver(setup, seed) {
 	 * @returns {number}
 	 */
 	const reachOf = (u) => {
+		if (forceAssault[side[u]] || (fightingDef(u).spells ?? []).length) return 1;
 		const weapons = fightingWeapons(u);
 		const base = u * maxWeapons;
 		let reach = 1;
@@ -1074,49 +1230,6 @@ export function createBattleSolver(setup, seed) {
 	 * @returns {import('../data/weapons.js').Weapon[]}
 	 */
 	const fightingWeapons = (u) => fightingDef(u).weapons;
-
-	/**
-	 * Шаг юнита на соседнюю клетку с меньшей ценой хода до врага.
-	 * Останавливается по полю дальности, когда враг в пределах досягаемости.
-	 * @param {number} u
-	 * @param {number} s
-	 * @param {Int32Array} reachField Дальность в клетках.
-	 * @param {Int32Array} moveField Цена хода, диагональ дороже прямой.
-	 * @returns {boolean} true, если юнит перешёл в другую клетку.
-	 */
-	const tryMove = (u, s, reachField, moveField) => {
-		const from = cell[u];
-		const def = UNIT_TYPE_LIST[typeIdx[u]];
-		if (reachField[from] <= reachOf(u)) return false;
-
-		const curMove = moveField[from];
-		let best = -1;
-		let bestField = curMove;
-		let ties = 0;
-		for (let d = 0; d < 8; d++) {
-			const nb = grid.neighbors[from * 8 + d];
-			if (nb < 0 || !canStep(nb, s, def)) continue;
-			const f = moveField[nb];
-			if (f < 0) continue;
-			if (f < bestField) {
-				bestField = f;
-				best = nb;
-				ties = 1;
-			} else if (f === bestField && best >= 0) {
-				ties++;
-				if (rng.int(ties) === 0) best = nb;
-			}
-		}
-		if (best < 0) return false;
-
-		crushTrees(u, best);
-		if (hasTrait(def, TRAIT_PUSHING) && !grid.canEnter(best, s, def.volume)) {
-			moveLarge(u, s, best, reachField);
-		} else {
-			relocate(u, best, s);
-		}
-		return true;
-	};
 
 	/**
 	 * @param {number} u
@@ -1328,49 +1441,12 @@ export function createBattleSolver(setup, seed) {
 		slot[u] = FULL_SLOT;
 	};
 
-	/**
-	 * Шаг гиганта или титана на соседний якорь с меньшей ценой хода до врага. Останавливается, когда какая-либо клетка
-	 * квадрата в пределах досягаемости атак.
-	 * @param {number} u
-	 * @param {number} s
-	 * @param {Int32Array} reachField Дальность в клетках.
-	 * @param {Int32Array} moveField Цена хода.
-	 * @returns {boolean} true, если гигант или титан перешёл на другой якорь.
-	 */
-	const tryMoveBlock = (u, s, reachField, moveField) => {
-		const sz = size[u];
-		const from = cell[u];
-		if (blockMin(reachField, from, sz) <= reachOf(u)) return false;
-
-		const curMove = blockMin(moveField, from, sz);
-		let best = -1;
-		let bestField = curMove;
-		let ties = 0;
-		for (let d = 0; d < 8; d++) {
-			const nb = grid.neighbors[from * 8 + d];
-			if (nb < 0 || !blockFits(nb, sz, width, height) || !canStepBlock(u, from, nb, s, sz)) continue;
-			const f = blockMin(moveField, nb, sz);
-			if (f < 0) continue;
-			if (f < bestField) {
-				bestField = f;
-				best = nb;
-				ties = 1;
-			} else if (f === bestField && best >= 0) {
-				ties++;
-				if (rng.int(ties) === 0) best = nb;
-			}
-		}
-		if (best < 0) return false;
-		moveBlock(u, s, best, sz, reachField);
-		return true;
-	};
-
 	/** Буфер юнитов одной клетки для дыхания: до трёх бойцов и их всадников. */
 	const hitBuf = new Int32Array(6);
-	/** Три клетки конуса дыхания: основная и две по бокам. */
-	const breathCells = new Int32Array(3);
+	/** Клетки конуса дыхания: сначала выбранная цель. */
+	const breathCells = [];
 	/** Метка последнего дыхания, которое уже задело юнита. Юнит в двух клетках конуса получает эффект один раз. */
-	const breathSeen = new Int32Array(n);
+	let breathSeen = new Int32Array(n);
 	let breathMark = 0;
 
 	/**
@@ -1394,22 +1470,6 @@ export function createBattleSolver(setup, seed) {
 	};
 
 	/**
-	 * Клетка касается квадрата с якорем (ax, ay), но не входит в него.
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {number} ax
-	 * @param {number} ay
-	 * @param {number} sz
-	 * @returns {boolean}
-	 */
-	const touchesBlock = (x, y, ax, ay, sz) => {
-		if (x < 0 || y < 0 || x >= width || y >= height) return false;
-		const dx = x < ax ? ax - x : x > ax + sz - 1 ? x - (ax + sz - 1) : 0;
-		const dy = y < ay ? ay - y : y > ay + sz - 1 ? y - (ay + sz - 1) : 0;
-		return Math.max(dx, dy) === 1;
-	};
-
-	/**
 	 * Сколько живых врагов на клетке, считая всадника в седле. Деревья не считаются.
 	 * @param {number} c
 	 * @param {number} enemySide
@@ -1425,55 +1485,46 @@ export function createBattleSolver(setup, seed) {
 		return count;
 	};
 
-	/**
-	 * Конус дыхания: смежная клетка с наибольшим числом врагов и две клетки справа и слева от неё,
-	 * которые тоже касаются квадрата. При равном числе врагов основная клетка выбирается случайно.
-	 * Клетки пишутся в breathCells: сначала основная, потом боковые. Боковая за краем поля не берётся.
+	/** Выбирает занятую врагами клетку в радиусе и строит конус по центрам клеток.
+	 * Начало конуса — ближайшая к цели клетка тела; угол задаёт полную ширину.
 	 * @param {number} u
 	 * @param {number} enemySide
-	 * @returns {number} Сколько клеток в конусе, 0 если дышать некуда.
+	 * @param {import('../data/weapons.js').Weapon} weapon
 	 */
-	const findBreathCells = (u, enemySide) => {
-		const anchor = cell[u];
-		const ax = anchor % width;
-		const ay = (anchor - ax) / width;
-		const sz = size[u];
-		let best = -1;
-		let bestCount = 0;
-		let ties = 0;
-		const yEnd = Math.min(height - 1, ay + sz);
-		const xEnd = Math.min(width - 1, ax + sz);
-		for (let y = Math.max(0, ay - 1); y <= yEnd; y++) {
-			for (let x = Math.max(0, ax - 1); x <= xEnd; x++) {
-				if (!touchesBlock(x, y, ax, ay, sz)) continue;
-				const c = y * width + x;
-				if (grid.side[c] !== enemySide) continue;
-				const count = enemyCount(c, enemySide);
-				if (count === 0) continue;
-				if (count > bestCount) {
-					best = c;
-					bestCount = count;
-					ties = 1;
-				} else if (count === bestCount) {
-					ties++;
-					if (rng.int(ties) === 0) best = c;
-				}
-			}
+	const findBreathCells = (u, enemySide, weapon) => {
+		const ax = cell[u] % width, ay = Math.floor(cell[u] / width), sz = size[u];
+		const range = weapon.range ?? 3, angle = weapon.angle ?? 45;
+		const inside = (x, y) => x >= ax && x < ax + sz && y >= ay && y < ay + sz;
+		const origin = (x, y) => [Math.max(ax, Math.min(ax + sz - 1, x)), Math.max(ay, Math.min(ay + sz - 1, y))];
+		const x0 = Math.max(0, ax - range), x1 = Math.min(width - 1, ax + sz - 1 + range);
+		const y0 = Math.max(0, ay - range), y1 = Math.min(height - 1, ay + sz - 1 + range);
+		let best = -1, bestCount = 0, ties = 0;
+		for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+			if (inside(x, y)) continue;
+			const [ox, oy] = origin(x, y);
+			if (Math.hypot(x - ox, y - oy) > range) continue;
+			const c = y * width + x;
+			if (grid.side[c] !== enemySide) continue;
+			const count = enemyCount(c, enemySide);
+			if (!count) continue;
+			if (count > bestCount) { best = c; bestCount = count; ties = 1; }
+			else if (count === bestCount && rng.int(++ties) === 0) best = c;
 		}
+		breathCells.length = 0;
 		if (best < 0) return 0;
-		breathCells[0] = best;
-		let written = 1;
-		const bx = best % width;
-		const by = (best - bx) / width;
-		const flankX = [0, 0, -1, 1];
-		const flankY = [-1, 1, 0, 0];
-		for (let i = 0; i < 4; i++) {
-			const x = bx + flankX[i];
-			const y = by + flankY[i];
-			if (!touchesBlock(x, y, ax, ay, sz)) continue;
-			breathCells[written++] = y * width + x;
+		const bx = best % width, by = Math.floor(best / width);
+		const [ox, oy] = origin(bx, by);
+		const length = Math.hypot(bx - ox, by - oy), dx = (bx - ox) / length, dy = (by - oy) / length;
+		const cosine = Math.cos(angle * Math.PI / 360);
+		breathCells.push(best);
+		for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+			const c = y * width + x;
+			if (c === best || inside(x, y)) continue;
+			const distance = Math.hypot(x - ox, y - oy);
+			if (distance > range || distance === 0) continue;
+			if (((x - ox) * dx + (y - oy) * dy) / distance + 1e-10 >= cosine) breathCells.push(c);
 		}
-		return written;
+		return breathCells.length;
 	};
 
 	/**
@@ -1483,17 +1534,18 @@ export function createBattleSolver(setup, seed) {
 	 * @param {number} u
 	 * @param {number} target
 	 * @param {import('../data/weapons.js').Weapon} attack
+	 * @param {number} weaponIndex Индекс оружия в списке юнита.
 	 * @param {boolean} primary Основная клетка: поворот и струя из пасти. Боковая даёт только облако.
 	 */
-	const breatheCell = (u, target, attack, primary) => {
+	const breatheCell = (u, target, attack, primary, weaponIndex) => {
 		if (primary) faceHorizontal(flip, u, cell[u], target, width);
-		push(EVENT_BREATH, u, primary ? 0 : 1, target, 0);
+		push(EVENT_BREATH, u, primary ? 0 : 1, target, weaponIndex);
 		const count = unitsInCell(target);
 		const victims = Array.from(hitBuf.subarray(0, count));
 		for (const id of victims) {
 			if (!alive[id] || side[id] === SIDE_NEUTRAL || breathSeen[id] === breathMark) continue;
 			breathSeen[id] = breathMark;
-			dealDamage(id, rng.range(attack.damageMin, attack.damageMax));
+			dealDamage(id, rng.range(attack.damageMin, attack.damageMax), attack.damageType);
 			applyEffects(id, attack.effects);
 		}
 	};
@@ -1551,6 +1603,7 @@ export function createBattleSolver(setup, seed) {
 		const at = cell[horse];
 		grid.remove(cell[u], slot[u]);
 		mountOf[u] = horse;
+		if(squadController.index(u)>=0)squadController.membership.set(horse,squadController.index(u));
 		riderOf[horse] = u;
 		cell[u] = at;
 		slot[u] = FULL_SLOT;
@@ -1603,7 +1656,8 @@ export function createBattleSolver(setup, seed) {
 		let readyCount = 0;
 		for (let k = 0; k < weapons.length && readyCount < TICKS_PER_TURN; k++) {
 			if (weaponCd[base + k] > 0) continue;
-			if (weapons[k].kind === 'ranged' && ammo[base + k] <= 0) continue;
+			if ((fightingDef(u).spells ?? []).length && weapons[k].kind !== 'melee') continue;
+			if (weapons[k].kind === 'ranged' && (forceAssault[side[u]] || ammo[base + k] <= 0)) continue;
 			readyBuf[readyCount++] = k;
 		}
 		if (readyCount === 0) return;
@@ -1620,6 +1674,15 @@ export function createBattleSolver(setup, seed) {
 		for (let i = 0; i < assign; i++) weaponTick[base + readyBuf[i]] = tickBag[i];
 	};
 
+	const magicOwner = u => riderOf[u] >= 0 ? riderOf[u] : u;
+	const scheduleActions = (u, fromPhase) => {
+		castTick[u] = -1;
+		const spells = fightingDef(u).spells ?? [];
+		if (!spells.length || forceAssault[side[u]]) { scheduleAttacks(u, fromPhase); return; }
+		for (let k = 0; k < maxWeapons; k++) weaponTick[u * maxWeapons + k] = -1;
+		if (fromPhase >= TICKS_PER_TURN) return;
+		castTick[u] = fromPhase;
+	};
 	/**
 	 * Последний тик отрезка [start, end), на который назначен удар, или -1, если удара там нет.
 	 * Выстрел и дыхание сюда не входят: они шаг не отменяют.
@@ -1695,13 +1758,17 @@ export function createBattleSolver(setup, seed) {
 	 * @param {number} u
 	 * @param {number} phase Тик внутри хода.
 	 */
-	const tryStep = (u, phase) => {
+	const tryStep = (u, phase) => captureAction(() => {
+		const coordinated=squadController.coordinated(u);
+		if(coordinated&&!resolvingSquadSteps) {pendingSquadSteps.set(u,phase);return;}
+		if(coordinated&&!squadController.canMove(u))return;
 		const half = phase < TURN_HALF ? 0 : 1;
+		const movementSpeed=coordinated?squadController.speed(u):fast[u]?4:slow[u]?1:2;
 		if (stepLocked[u]) return;
-		if (fast[u]) {
+		if (movementSpeed===4) {
 			if (stepMask[u] & (1 << phase)) return;
 			stepMask[u] |= 1 << phase;
-		} else if (slow[u]) {
+		} else if (movementSpeed===1) {
 			if (struck[u]) return;
 			if (stepMask[u] & 1) return;
 			stepMask[u] |= 1;
@@ -1723,16 +1790,26 @@ export function createBattleSolver(setup, seed) {
 					if (fast[horse]) stepMask[horse] |= 1 << phase;
 					else if (slow[horse]) stepMask[horse] |= 1;
 					else stepMask[horse] |= 1 << half;
-					scheduleAttacks(horse, phase + 1);
+					scheduleActions(horse, phase + 1);
 				} else {
 					stepToward(u, s, cell[horse]);
 				}
 				return;
 			}
 		}
-		if (size[u] > 1) tryMoveBlock(u, s, fields[s], moveFields[s]);
-		else tryMove(u, s, fields[s], moveFields[s]);
-	};
+		if(coordinated) {
+			if(findTarget(u,1-s)>=0) return;
+   if(squadController.castingOrder(u)){navigationStep(u,s,fields[s],true);return;}
+   const preferred=preferredFields(u),use=preferred?.distance[cell[u]]>=0;
+   if(!squadController.breakthrough(u)&&use){navigationStep(u,s,preferred.distance,true);return;}
+   const goal=squadController.goal(u),from=cell[u];if(goal===from)return;
+   const axis=goal%width===from%width?'y':'x';
+   navigationStep(u,s,fields[s],true,{axis,value:axis==='x'?goal%width:Math.floor(goal/width)});
+   return;
+  }
+  const preferred=preferredFields(u),use=preferred?.distance[cell[u]]>=0;
+  navigationStep(u,s,use?preferred.distance:fields[s]);
+	});
 
 	/**
 	 * Атаки, назначенные на этот тик хода. Каждая тратит откат только если действительно прошла.
@@ -1747,19 +1824,24 @@ export function createBattleSolver(setup, seed) {
 		for (let k = 0; k < weapons.length; k++) {
 			if (weaponTick[base + k] !== phase || weaponCd[base + k] > 0) continue;
 			const weapon = weapons[k];
+			if(weapon.kind==='ranged'&&squadController.coordinated(u))continue;
 			if (weapon.kind === 'breath') {
-				const cone = findBreathCells(u, enemy);
+				const cone = findBreathCells(u, enemy, weapon);
 				if (cone === 0) continue;
-				breathMark++;
-				for (let i = 0; i < cone; i++) breatheCell(u, breathCells[i], weapon, i === 0);
+				captureAction(() => {
+					breathMark++;
+					for (let i = 0; i < cone; i++) breatheCell(u, breathCells[i], weapon, i === 0, k);
+				});
 				weaponCd[base + k] = weapon.attackTurns;
 			} else if (weapon.kind === 'melee') {
 				const target = findTarget(u, enemy);
 				if (target < 0) continue;
-				faceHorizontal(flip, u, cell[u], cell[target], width);
-				push(EVENT_ATTACK, u, target, 0, k);
-				const hit = strike(target, rng.range(weapon.damageMin, weapon.damageMax));
-				applyEffects(hit, weapon.effects);
+				captureAction(() => {
+					faceHorizontal(flip, u, cell[u], cell[target], width);
+					push(EVENT_ATTACK, u, target, 0, k);
+					const hit = strike(target, rng.range(weapon.damageMin, weapon.damageMax), weapon.damageType);
+					applyEffects(hit, weapon.effects);
+				});
 				weaponCd[base + k] = weapon.attackTurns;
 				struck[u] = 1;
 			} else if (weapon.kind === 'ranged') {
@@ -1773,6 +1855,68 @@ export function createBattleSolver(setup, seed) {
 		}
 	};
 
+	const ensureUnitCapacity = () => {
+		if (n < unitCapacity) return;
+		unitCapacity = Math.max(n + 16, Math.ceil(unitCapacity * 1.5));
+		const expand = (old, stride, fill) => {
+			const buffer = new old.constructor(unitCapacity * stride);
+			if (fill) buffer.fill(fill);
+			buffer.set(old);
+			return buffer;
+		};
+		side = expand(side, 1, 0);
+		typeIdx = expand(typeIdx, 1, 0);
+		cell = expand(cell, 1, 0);
+		slot = expand(slot, 1, 0);
+		hp = expand(hp, 1, 0);
+		armor = expand(armor, 1, 0);
+		weaponCd = expand(weaponCd, maxWeapons, 0);
+		castTick = expand(castTick, 1, -1);
+		ammo = expand(ammo, maxWeapons, 0);
+		size = expand(size, 1, 1);
+		effectStacks = expand(effectStacks, effectCount, 0);
+		dueEffects = expand(dueEffects, effectCount, 0);
+		alive = expand(alive, 1, 0);
+		flip = expand(flip, 1, 0);
+		stance = expand(stance, 1, 0);
+		mountOf = expand(mountOf, 1, -1);
+		riderOf = expand(riderOf, 1, -1);
+		order = expand(order, 1, 0);
+		weaponTick = expand(weaponTick, maxWeapons, -1);
+		struck = expand(struck, 1, 0);
+		stepMask = expand(stepMask, 1, 0);
+		fast = expand(fast, 1, 0);
+		slow = expand(slow, 1, 0);
+		stepLocked = expand(stepLocked, 1, 0);
+		deathRelease = expand(deathRelease, 1, 0);
+		breathSeen = expand(breathSeen, 1, 0);
+	};
+	const findSummonCell = (u, spell) => {
+		if (liveCount[side[u]] >= MAX_UNITS_PER_SIDE) return -1;
+		const def = UNIT_TYPE_LIST[unitTypeIndex(spell.summonUnit)];
+		for (let d = 0; d < 8; d++) {
+			const target = grid.neighbors[cell[u] * 8 + d];
+			if (target >= 0 && grid.canEnter(target, side[u], def.volume) && !hasDying(target)) return target;
+		}
+		return -1;
+	};
+	const summonUnit = (u, spell, target) => {
+		if (liveCount[side[u]] >= MAX_UNITS_PER_SIDE) return;
+		ensureUnitCapacity();
+		const id = n++, t = unitTypeIndex(spell.summonUnit), def = UNIT_TYPE_LIST[t];
+		side[id] = side[u]; typeIdx[id] = t; cell[id] = target;
+		slot[id] = grid.place(target, side[id], id, def.volume);
+		hp[id] = def.hp; armor[id] = def.armor; alive[id] = 1;
+		flip[id] = flip[u]; size[id] = footprintOf(def);
+		fast[id] = hasTrait(def, TRAIT_FAST) ? 1 : 0;
+		slow[id] = hasTrait(def, TRAIT_SLOW) ? 1 : 0;
+		for (let k = 0; k < def.weapons.length; k++) if (def.weapons[k].kind === 'ranged') ammo[id * maxWeapons + k] = def.weapons[k].ammo ?? 0;
+		if (def.meleeSprites) meleeUnits.push(id);
+		if (def.mount) hasHorses = true;
+		liveCount[side[id]]++; totalCount[side[id]]++;
+		spawnInitial.set(id, {cell:target, slot:slot[id], flip:flip[id]});
+		push(EVENT_SPAWN, id, target, slot[id], hp[id]);
+	};
 	/**
 	 * Тик юнита. Шаг половины идёт раньше удара, если удара в половине нет.
 	 * Если удар назначен, сначала попытка удара, и шаг проходит только когда удар не случился.
@@ -1783,6 +1927,84 @@ export function createBattleSolver(setup, seed) {
 	 */
 	const processTick = (u, phase) => {
 		if (!canAct(u)) return;
+		if (!forceAssault[side[u]] && (fightingDef(u).spells ?? []).length) {
+			const spells = fightingDef(u).spells ?? [];
+			const owner = magicOwner(u);
+			const turn = Math.floor(tickCount / TICKS_PER_TURN);
+			const cast = mageBehavior.tick(owner, spells, tickCount, {
+				runAction: captureAction,
+				spellPriority:squadController.spellPriority(u),
+				inMelee: () => findTarget(u, 1 - side[u]) >= 0,
+				canLaunch: () => tickCount < MAX_TICKS,
+				canApplyBattlefieldEffects: spell => liveCount[1 - side[u]] > 0 && spell.battlefieldEffects.some(id => battlefieldEffects.canApply(battlefieldEffectById(id))),
+				applyBattlefieldEffects: spell => {
+					for (const id of spell.battlefieldEffects) battlefieldEffects.apply(battlefieldEffectById(id), turn, owner, (effect, remaining, source) => {
+						recordBattlefieldChange(tickCount, battlefieldEffectIds.indexOf(effect.id), remaining, source);
+					});
+				},
+				findSummonCell: spell => findSummonCell(u, spell),
+				summon: (spell, target) => summonUnit(u, spell, target),
+				findTargetUnit: spell => {
+					const effect = effectById(spell.effect);
+					let best = -1, distance = spell.range + 1;
+					for (let target = 0; target < n; target++) {
+						if (!alive[target] || side[target] !== 1 - side[u] || effectStacks[target * effectCount + effect.index] > 0) continue;
+						const d = cellDistance(cell[u], cell[target]);
+						if (d < distance) { best = target; distance = d; }
+					}
+					return best;
+				},
+				findTargetAlly: spell => {
+					const effect = effectById(spell.effect);
+					const eligible = target => alive[target] && side[target] === side[u]
+						&& effectStacks[target * effectCount + effect.index] === 0
+						&& !damageDefenses(spell.protectionType, defensesFor(target)).immune
+						&& damageDefenses(spell.protectionType, defensesFor(target)).resistance < 100;
+					if (eligible(owner)) return owner;
+					let best = -1, distance = spell.range + 1;
+					for (let target = 0; target < n; target++) {
+						if (target === u || target === owner || !eligible(target)) continue;
+						const d = cellDistance(cell[u], cell[target]);
+						if (d < distance) { best = target; distance = d; }
+					}
+					return best;
+				},
+				applyAreaEffect: (spell, target) => {
+					const effect = effectById(spell.effect);
+					const cells = areaCells(cell[target], width, height, spell.areaCells, max => rng.int(max));
+					// Check occupied footprint cells, once per unit, including riders and caster.
+					for (let unit = 0; unit < n; unit++) {
+						if (!alive[unit] || side[unit] !== side[u] || effectStacks[unit * effectCount + effect.index] !== 0 || effectBlocked(unit, effect)) continue;
+						const size = footprintOf(UNIT_TYPE_LIST[typeIdx[unit]]);
+						if (!cells.some(c => inBlock(c, cell[unit], size))) continue;
+						if (damageDefenses(spell.protectionType, defensesFor(unit)).immune || damageDefenses(spell.protectionType, defensesFor(unit)).resistance >= 100) continue;
+						effectStacks[unit * effectCount + effect.index] = spell.duration ?? PERMANENT_EFFECT;
+						recordEffectChange(tickCount, unit, effect.index, effectStacks[unit * effectCount + effect.index]);
+					}
+				},
+				applyUnitEffect: (spell, target) => {
+					const effect = effectById(spell.effect);
+					if (effectBlocked(target, effect)) return;
+					effectStacks[target * effectCount + effect.index] = spell.duration ?? PERMANENT_EFFECT;
+					recordEffectChange(tickCount, target, effect.index, effectStacks[target * effectCount + effect.index]);
+				},
+				findTargetCell: range => findShotCell(cell[u], 1 - side[u], range),
+				launch: (spell, target) => launchProjectile(u, target, spell, spell.projectileVisual === 'fireball' ? 2 : spell.projectileVisual === 'fire_arrow' ? 1 : 0),
+				beforeCast: (spell, target) => {
+					const targetCell = spell.targeting === 'battlefield' ? cell[u] : ['unit', 'cell'].includes(spell.targeting) ? cell[target] : target;
+					faceHorizontal(flip, u, cell[u], targetCell, width);
+					push(EVENT_CAST, u, spellIds.indexOf(spell.id), targetCell, spell.projectileCount ?? 0);
+				},
+				afterCast: () => {},
+			});
+			if (cast) return;
+			if (castTick[u] !== -2) { scheduleAttacks(u, phase); castTick[u] = -2; }
+		}
+		if(squadController.marching(u)) {
+			tryAttacks(u,phase);
+			if(canAct(u)&&squadController.marchStep(u))tryStep(u,phase);
+			return;
+		}
 		if (fast[u]) {
 			if (meleeOnPhase(u, phase)) {
 				tryAttacks(u, phase);
@@ -1842,6 +2064,7 @@ export function createBattleSolver(setup, seed) {
 		stepMask.fill(0);
 		stepLocked.fill(0);
 		weaponTick.fill(-1);
+		castTick.fill(-1);
 
 		// Очередь только из бойцов: деревья не ходят и не тратят случайные числа на перемешивание.
 		let m = 0;
@@ -1857,15 +2080,24 @@ export function createBattleSolver(setup, seed) {
 		orderCount = m;
 		for (let i = 0; i < m; i++) {
 			const u = order[i];
-			if (canAct(u)) scheduleAttacks(u, 0);
+			if (canAct(u)) {
+				scheduleActions(u, 0);
+			}
 		}
 	};
 
+	// Immunity blocks application itself; resistance/avoidance only affect later damage.
+	const effectBlocked = (unit, effect) => {
+		const damageType = effect.system === SYSTEM_POISON ? 'poison' : effect.damageType;
+		return damageType !== undefined && damageDefenses(damageType, defensesFor(unit)).immune;
+	};
 	/**
 	 * Накладывает эффекты попадания. Мёртвый юнит их не получает: убивший удар счётчик не вешает.
+	 * Иммунитет к типу урона эффекта запрещает его наложение и увеличение счётчика.
 	 * Броня, поглотившая весь урон, попадание не отменяет.
 	 * Число складывается со счётчиком и не поднимается выше максимума эффекта.
-	 * Эффект без числа ставит счётчик в 1, повторное попадание его не копит.
+	 * Баф/дебаф без срока ставит -1 (бессрочно); прочие эффекты без числа — 1.
+	 * Бессрочный эффект не сокращается от повторного временного наложения.
 	 * @param {number} unit
 	 * @param {import('../data/weapons.js').WeaponEffectGrant[] | undefined} grants
 	 */
@@ -1873,25 +2105,46 @@ export function createBattleSolver(setup, seed) {
 		if (!alive[unit] || !grants) return;
 		for (let i = 0; i < grants.length; i++) {
 			const grant = grants[i];
+			if (effectBlocked(unit, EFFECT_LIST[grant.index])) continue;
 			const at = unit * effectCount + grant.index;
 			const before = effectStacks[at];
+			if (before === PERMANENT_EFFECT) continue;
 			if (grant.amount !== undefined) {
 				const value = EFFECT_LIST[grant.index].value;
 				const max = value ? value.max : grant.amount;
 				const sum = effectStacks[at] + grant.amount;
 				effectStacks[at] = sum > max ? max : sum;
 			} else if (effectStacks[at] === 0) {
-				effectStacks[at] = 1;
+				effectStacks[at] = EFFECT_LIST[grant.index].system === SYSTEM_DAMAGE_MODIFIER ? PERMANENT_EFFECT : 1;
 			}
-			if (effectStacks[at] !== before) effectChanges.push(tickCount, unit, grant.index, effectStacks[at]);
+			if (effectStacks[at] !== before) recordEffectChange(tickCount, unit, grant.index, effectStacks[at]);
 		}
 	};
 
 	/**
 	 * Начало хода. Списывается то, что уже висело к началу хода: попадания этого тика ждут следующего.
-	 * Отравление наносит свой урон мимо брони и списывает 1. Юнит может погибнуть раньше своего хода.
+	 * Отравление наносит свой урон мимо брони, учитывая сопротивления и избегание.
+	 * После периодического урона у всех ожидавших эффектов списывается 1; защиты последнего хода ещё действуют.
 	 */
 	const resolveDueEffects = () => {
+		// Storm damage sees shields before their final remaining turn is consumed.
+		battlefieldEffects.pulse(Math.floor(tickCount / TICKS_PER_TURN), (effect, source) => {
+			captureAction(() => {
+				if (effect.visual === 'fire_storm') push(EVENT_STORM, source, battlefieldEffectIds.indexOf(effect.id), 0, 0);
+				for (let u = 0; u < n; u++) {
+					if (!alive[u] || side[u] === SIDE_NEUTRAL) continue;
+					const damage = effect.damageMin === effect.damageMax ? effect.damageMin : rng.range(effect.damageMin, effect.damageMax);
+					dealDamage(u, damage, effect.damageType, {event:EVENT_BURN, bypassArmor:true, canAvoid:false});
+					const grant = effect.unitEffect;
+					if (alive[u] && grant) {
+						const definition = effectById(grant.id);
+						if (!effectBlocked(u, definition) && (grant.chance === 100 || (grant.chance > 0 && rng.float() < grant.chance / 100))) {
+							applyEffects(u, [{index:definition.index, amount:grant.amount}]);
+						}
+					}
+				}
+			});
+		}, (effect, remaining, source) => recordBattlefieldChange(tickCount, battlefieldEffectIds.indexOf(effect.id), remaining, source));
 		for (let u = 0; u < n; u++) {
 			if (!alive[u] || side[u] === SIDE_NEUTRAL) continue;
 			const base = u * effectCount;
@@ -1900,17 +2153,54 @@ export function createBattleSolver(setup, seed) {
 				if (!alive[u]) break;
 				if (effectStacks[base + e] <= 0) continue;
 				const effect = EFFECT_LIST[e];
+				if (effect.system === SYSTEM_BURNING) {
+					dealDamage(u, effect.damage, effect.damageType, {event:EVENT_BURN, bypassArmor:true, canAvoid:false});
+					continue;
+				}
 				if (effect.system !== SYSTEM_POISON) continue;
+				dealDamage(u, POISON_DAMAGE, 'poison', { event: EVENT_POISON, bypassArmor: true });
+			}
+			// All due periodic hits see the same active modifiers, regardless of catalog order.
+			for (let e = 0; e < effectCount; e++) {
+				if (dueEffects[base + e] <= 0 || effectStacks[base + e] <= 0) continue;
+				const effect = EFFECT_LIST[e];
+				if (effect.system !== SYSTEM_POISON && effect.system !== SYSTEM_DAMAGE_MODIFIER && effect.system !== SYSTEM_BURNING) continue;
 				effectStacks[base + e]--;
-				effectChanges.push(tickCount, u, e, effectStacks[base + e]);
-				dealDamage(u, POISON_DAMAGE, EVENT_POISON);
+				recordEffectChange(tickCount, u, e, effectStacks[base + e],
+					events.length >= EVENT_STRIDE && events[events.length - EVENT_STRIDE + 1] === u ? events.length / EVENT_STRIDE - 1 : -1);
 			}
 		}
 	};
 
-	const runTick = () => {
+	const activateBattlePlans = () => {
+		if (!liveCount[0] || !liveCount[1]) return;
+		const turnIndex = tickCount / TICKS_PER_TURN;
+		for (const side of [0, 1]) {
+			const entry = battlePlans[side].get(turnIndex + 1);
+			if (!entry) continue;
+			const startingUnits = initialArmyCount[side];
+			if (entry.lossPercent && (!startingUnits || armyLosses[side] * 100 < startingUnits * entry.lossPercent)) continue;
+			const {kind, id} = entry;
+			if (kind === 'edict') {
+				const effect = battlefieldEffectById(EDICTS.get(id).battlefieldEffect);
+				if (usedEdicts.has(id) || !battlefieldEffects.apply(effect, turnIndex, -1, (effect, remaining, source) => {
+					recordBattlefieldChange(tickCount, battlefieldEffectIds.indexOf(effect.id), remaining, source, -1);
+				})) continue;
+				usedEdicts.add(id);
+			} else if (id === 'all_out_attack') {
+				forceAssault[side] = true;
+				squadController.orderAssault(side);
+			} else if (id === 'target_shooters') {
+				armyTargetPriority[side] = 'ranged';
+				preparePriorityField(side, 'ranged');
+			}
+			battlePlanActivations.push({tick:tickCount, side, kind, id});
+		}
+	};
+	const runTick = function* () {
 		const turnStart = tickCount < MAX_TICKS && tickCount % TICKS_PER_TURN === 0;
 		if (turnStart) {
+			activateBattlePlans();
 			beginTurn();
 			// Снимок до падения стрел: эффект, который повесит этот тик, спишется только в следующий ход.
 			dueEffects.set(effectStacks);
@@ -1918,7 +2208,11 @@ export function createBattleSolver(setup, seed) {
 
 		const landing = landings[tickCount];
 		if (landing) {
-			for (const index of landing) resolveLanding(index);
+			for (const index of landing) {
+				projectileEventRanges[index * 2] = events.length / EVENT_STRIDE;
+				resolveLanding(index);
+				projectileEventRanges[index * 2 + 1] = events.length / EVENT_STRIDE;
+			}
 			landings[tickCount] = undefined;
 		}
 
@@ -1926,12 +2220,48 @@ export function createBattleSolver(setup, seed) {
 
 		const phase = tickCount % TICKS_PER_TURN;
 
+		navigation.begin(tickCount);
+		yield; // Dispatch independent fields while the main thread updates range and squad decisions.
 		computeField(1, fields[0]);
 		computeField(0, fields[1]);
-		computeMoveField(1, moveFields[0]);
-		computeMoveField(0, moveFields[1]);
 
+		for(const [key,f] of priorityFields){const [side,priority]=key.split(':');computeField(1-Number(side),f.distance,priority);}
+		squadController.update(tickCount);
+  navigation.updateSquads(squadController.state,u=>cell[u]);
+		yield; // Workers may prepare independent fields before actions mutate the grid.
+		// The squad authorizes a turn; each archer has an individual shot in phase 0 or 1.
+		// Keep each shot its own cause so presentation and audio spread it within the tick.
+		for(let i=0;i<orderCount&&tickCount<MAX_TICKS;i++) {
+			const u=order[i];
+			if(!squadController.shootNow(u)||!canAct(u)||findTarget(u,1-side[u])>=0)continue;
+			const weapons=fightingWeapons(u);
+			for(let k=0;k<weapons.length;k++)if(weapons[k].kind==='ranged'&&ammo[u*maxWeapons+k]>0&&weaponCd[u*maxWeapons+k]<=0) {
+				if(shoot(u,1-side[u],weapons[k],k))weaponCd[u*maxWeapons+k]=weapons[k].attackTurns;
+			}
+		}
 		for (let i = 0; i < orderCount && tickCount < MAX_TICKS; i++) processTick(order[i], phase);
+		// Attacks retain shuffled order. Movement alone runs front to rear, alternating sides.
+		resolvingSquadSteps=true;
+		const movement=[...pendingSquadSteps.keys()].sort((a,b)=>{
+			if(side[a]!==side[b])return (side[a]^(tickCount&1))-(side[b]^(tickCount&1));
+			return squadController.priority(b)-squadController.priority(a)||a-b;
+		});
+		const marchingGroups=new Map();
+		for(const u of movement) {
+			if(squadController.marching(u)) {
+				const id=squadController.index(u);if(!marchingGroups.has(id))marchingGroups.set(id,[]);marchingGroups.get(id).push(u);
+			} else if(canAct(u))tryStep(u,pendingSquadSteps.get(u));
+		}
+		for(const group of marchingGroups.values())captureAction(()=>{
+			for(const u of group)if(canAct(u)) {
+				const before=cell[u],beforeMount=mountOf[u],beforeMask=stepMask[u];
+				marchingUnit=u;try {tryStep(u,pendingSquadSteps.get(u));} finally {marchingUnit=-1;}
+				// A front rank assigned to wave two may still occupy the destination.
+				// Retry a blocked first-wave step after it moves, without granting extra steps.
+				if(cell[u]===before&&mountOf[u]===beforeMount)stepMask[u]=beforeMask;
+			}
+		});
+		pendingSquadSteps.clear();resolvingSquadSteps=false;
 		updateStances();
 
 		// По завершении перехода освобождаем тело и только теперь ставим всадника на землю.
@@ -1964,16 +2294,35 @@ export function createBattleSolver(setup, seed) {
 		}
 	};
 
+ let pendingAsyncStep=false;
 	/** @type {BattleSolver} */
 	const solver = {
 		step(maxTicks) {
+   if(pendingAsyncStep)throw new Error('Battle step already in progress');
 			let budget = maxTicks;
 			while (budget > 0 && !isFinished()) {
-				runTick();
+				const iteration=runTick();iteration.next();iteration.next();iteration.next();
 				budget--;
 			}
 			return isFinished();
 		},
+
+  navigationStats:()=>({...navigation.stats}),
+  async stepAsync(maxTicks){
+   if(pendingAsyncStep)throw new Error('Battle step already in progress');
+   pendingAsyncStep=true;
+   try{
+    let budget=maxTicks;
+    while(budget>0&&!isFinished()){
+     const iteration=runTick();iteration.next();
+     const preparation=options.navigationPool?navigation.prepare(options.navigationPool):null;
+     iteration.next(); // Main-thread range/decision work overlaps Worker execution.
+     if(preparation)await preparation;
+     iteration.next();budget--;
+    }
+    return isFinished();
+   }finally{pendingAsyncStep=false;}
+  },
 
 		isFinished,
 
@@ -1994,22 +2343,55 @@ export function createBattleSolver(setup, seed) {
 			if (!isFinished()) {
 				throw new Error('Бой ещё не рассчитан');
 			}
+			for (const kf of keyframes) {
+				if (kf.alive.length === n) continue;
+				const previousLength = kf.alive.length;
+				for (const key of ['cell','slot','hp','alive','flip','stance','mounted','rider']) {
+					const old = kf[key], buffer = new old.constructor(n);
+					if (key === 'rider') buffer.fill(-1);
+					buffer.set(old); kf[key] = buffer;
+				}
+				for (const [id, initial] of spawnInitial) if (id >= previousLength) {
+					kf.cell[id] = initial.cell; kf.slot[id] = initial.slot; kf.flip[id] = initial.flip;
+				}
+			}
+			battlefieldEffects.end((effect, remaining, source) => {
+				recordBattlefieldChange(tickCount, battlefieldEffectIds.indexOf(effect.id), remaining, source);
+			});
 			let winner = -1;
 			if (liveCount[0] > 0 && liveCount[1] === 0) winner = 0;
 			else if (liveCount[1] > 0 && liveCount[0] === 0) winner = 1;
 
 			return {
+				marchMoves:Int32Array.from(marchMoves),
+				squads:squadController.definitions,
+				unitSquads:Int32Array.from({length:n},(_,u)=>squadController.initialIndex(u)),
+				squadTimelines:squadController.timelines,
+				squadVolleys:squadController.volleys,
 				seed,
 				width: setup.width,
 				height: setup.height,
-				unitSides: side,
-				unitTypes: typeIdx,
+				unitSides: side.slice(0, n),
+				unitTypes: typeIdx.slice(0, n),
+				plants: trees.plantMap,
 				tickCount,
 				winner,
 				events: Int32Array.from(events),
+				eventDamageTypes,
+				eventCauses: Int32Array.from(eventCauses),
 				effectChanges: Int32Array.from(effectChanges),
+				battlefieldEffectChanges: Int32Array.from(battlefieldEffectChanges),
+				battlefieldEffectIds,
+				battlePlanActivations,
 				tickEventStart: Int32Array.from(tickEventStart),
 				projectiles: Int32Array.from(projectiles),
+				projectileKinds: Uint8Array.from(projectileKinds),
+				projectileAreaCells,
+				projectileEventRanges: Int32Array.from(projectileEventRanges),
+				projectileLaunchEvents: Int32Array.from(projectileLaunchEvents),
+				effectChangeEvents: Int32Array.from(effectChangeEvents),
+				battlefieldEffectChangeEvents: Int32Array.from(battlefieldEffectChangeEvents),
+				spellIds,
 				projTickStart: Int32Array.from(projTickStart),
 				corpses: Int32Array.from(corpses),
 				keyframes,

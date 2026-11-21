@@ -159,9 +159,7 @@ export function createDirt(timeline) {
 	 * @param {number} time Время в тиках (дробное).
 	 */
 	const update = (time) => {
-		// Событие тика k видно, когда время дошло до k, поэтому состояние включает тики до floor(time).
-		const tick = time < 0 ? 0 : Math.floor(time) + 1;
-		if (timeline.seek(tick)) texture.needsUpdate = true;
+		if (timeline.seek(time)) texture.needsUpdate = true;
 	};
 
 	const dispose = () => {

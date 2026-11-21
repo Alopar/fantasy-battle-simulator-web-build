@@ -106,7 +106,8 @@ export function createVfx(impacts, flights) {
 	};
 	const update = time => {
 		counts.fill(0);
-		emitParticles(impacts, time, sink); emitFlightParticles(flights, time, sink);
+		emitParticles(impacts, time, sink);
+		for (const flight of Array.isArray(flights) ? flights : [flights]) emitFlightParticles(flight, time, sink);
 		for (let m = 0; m < meshes.length; m++) {
 			const mesh = meshes[m], n = counts[m]; mesh.count = n;
 			if (!n) continue;

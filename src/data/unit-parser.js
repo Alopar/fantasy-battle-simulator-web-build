@@ -1,4 +1,6 @@
 /** Pure unit parser. Dependencies are explicit; importing does not load game state. */
+import { PYROMANCY_LEVELS, grantedSpells } from './spell-grants.js';
+import { parseDamageModifiers } from './damage-schema.js';
 export const ARMOR_MAX = 5;
 /** @typedef {import('./units.js').LocalizedText} LocalizedText */
 /** @typedef {import('./units.js').UnitType} UnitType */
@@ -6,10 +8,10 @@ export const ARMOR_MAX = 5;
 /** @typedef {import('./weapons.js').WeaponEffectGrant} WeaponEffectGrant */
 const LOCALES = ['ru', 'en'];
 const SLOT_KIND = { melee: 'melee', ranged: 'ranged', special: 'breath' };
-const FLAG_FIELDS = ['meleeSprites', 'riderSprites', 'attackless', 'rider', 'mount', 'archived'];
+const FLAG_FIELDS = ['officer', 'meleeSprites', 'riderSprites', 'attackless', 'rider', 'mount', 'archived', 'nonRecruitable', 'noCorpse'];
 const TRAIT_FAST = 'fast', TRAIT_SLOW = 'slow';
-/** @param {{weaponById: Function, traitById: Function}} dependencies */
-export function createUnitParser({weaponById, traitById}) {
+/** @param {{weaponById: Function, traitById: Function, spellById?: Function}} dependencies */
+export function createUnitParser({weaponById, traitById, spellById, spellList = []}) {
  return {parseConfig, parseUnit};
 function parseConfig(data) {
 	if (!data || typeof data !== 'object' || !Array.isArray(/** @type {{units?: unknown}} */ (data).units)) {
@@ -59,11 +61,21 @@ function parseUnit(raw, index) {
 		scale: requireNumber(source.scale, `${path}.scale`, 0),
 	};
 	unit.weapons = [...unit.melee, ...unit.ranged, ...unit.special];
+	if (source.spells !== undefined && !Array.isArray(source.spells)) throw new Error(`${path}.spells: нужен список ID`);
+	const spellIds = source.spells ?? [];
+	const seenSpells = new Set();
+	unit.spells = spellIds.map(id => {
+		if (typeof id !== 'string' || seenSpells.has(id)) throw new Error(`${path}.spells: неверный или повторный ID`);
+		seenSpells.add(id);
+		try { return spellById(id); } catch { throw new Error(`${path}.spells: неизвестное заклинание «${id}»`); }
+	});
+	if (source.damageModifiers !== undefined) unit.damageModifiers = parseDamageModifiers(source.damageModifiers, `${path}.damageModifiers`);
 	if (source.spriteSet !== undefined) unit.spriteSet = requireString(source.spriteSet, `${path}.spriteSet`, /^[a-z][a-z0-9_]*$/);
 	if (source.meleeSprites && source.riderSprites) throw new Error(`${path}: только один дополнительный комплект`);
 	if (unit.scale <= 0) throw new Error(`${path}.scale: нужно число больше 0`);
 	const traits = parseTraits(source.traits, `${path}.traits`);
 	if (traits) unit.traits = traits;
+	unit.spells = [...new Map([...unit.spells, ...grantedSpells(traits, spellList)].map(spell => [spell.id, spell])).values()];
 	if (source.footprint !== undefined) {
 		unit.footprint = requireInt(source.footprint, `${path}.footprint`, 1);
 	}
@@ -131,6 +143,7 @@ function parseTraits(raw, path) {
 	if (traits.includes(TRAIT_FAST) && traits.includes(TRAIT_SLOW)) {
 		throw new Error(`${path}: черты Быстрый и Медленный вместе`);
 	}
+	if (traits.filter(id => Object.hasOwn(PYROMANCY_LEVELS, id)).length > 1) throw new Error(`${path}: допустим только один уровень пиромантии`);
 	return traits.length > 0 ? traits : undefined;
 }
 

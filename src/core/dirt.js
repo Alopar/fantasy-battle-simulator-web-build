@@ -1,3 +1,4 @@
+import { presentationTimeline } from './presentation-time.js';
 /**
  * Грязь и кровь по клеткам поля. На каждую клетку четыре байта — четыре счётчика, которые копятся за бой:
  *   канал 0 — шаги юнитов (грязь);
@@ -38,8 +39,8 @@ export const CHANNEL_BONE = 3;
  * @property {number} height Высота поля в клетках.
  * @property {Uint8Array} counts Текущее состояние: counts[c * 4 + канал] — счётчик клетки c.
  *   Массив заполняется на месте при перемотке, поэтому его можно отдать текстуре один раз.
- * @property {(tick: number) => boolean} seek Переводит состояние к тику tick: применены события тиков
- *   0..tick-1. Возвращает true, если содержимое counts изменилось.
+ * @property {(time: number) => boolean} seek Применяет следы до дробного времени действия включительно.
+ *   Возвращает true, если содержимое counts изменилось.
  */
 
 /**
@@ -48,6 +49,7 @@ export const CHANNEL_BONE = 3;
  */
 export function createDirtTimeline(record) {
 	const { width, height, tickCount, events, tickEventStart, projectiles, unitTypes } = record;
+	const timeline = presentationTimeline(record);
 	const cellCount = width * height;
 	const projCount = projectiles.length / PROJECTILE_STRIDE;
 
@@ -60,15 +62,17 @@ export function createDirtTimeline(record) {
 	}
 	for (let k = 1; k < landStart.length; k++) landStart[k] += landStart[k - 1];
 	const landCell = new Int32Array(landStart[tickCount]);
+	const landTime = new Float64Array(landCell.length);
 	const landCursor = landStart.slice();
 	for (let p = 0; p < projCount; p++) {
 		const at = p * PROJECTILE_STRIDE;
 		if (projectiles[at + 6] >= 0) continue;
-		landCell[landCursor[projectiles[at + 4]]++] = projectiles[at + 2];
+		const index = landCursor[projectiles[at + 4]]++;
+		landCell[index] = projectiles[at + 2];
+		landTime[index] = timeline.land[p];
 	}
 
 	const counts = new Uint8Array(cellCount * DIRT_CHANNELS);
-	let workTick = 0;
 
 	/**
 	 * @param {number} index
@@ -83,10 +87,12 @@ export function createDirtTimeline(record) {
 	 * Применяет события тика k. Возвращает true, если хоть что-то изменилось.
 	 * @param {number} k
 	 */
-	const applyTick = (k) => {
+	const applyTick = (k, from = -Infinity, to = Infinity) => {
 		let changed = false;
 		const end = tickEventStart[k + 1];
 		for (let e = tickEventStart[k]; e < end; e++) {
+			const due = k + timeline.eventPhase[e];
+			if (due <= from || due > to) continue;
 			const at = e * EVENT_STRIDE;
 			const type = events[at];
 			const u = events[at + 1];
@@ -94,16 +100,19 @@ export function createDirtTimeline(record) {
 				bump(events[at + 3] * DIRT_CHANNELS + CHANNEL_STEP, 1);
 				changed = true;
 			} else if (type === EVENT_DAMAGE && events[at + 3] > 0) {
+				if (UNIT_TYPE_LIST[unitTypes[u]].body === 'fire') continue;
 				// events[at + 3] — здоровье после удара: удар без смерти. events[at + 4] — клетка удара.
 				bump(events[at + 4] * DIRT_CHANNELS + impactChannel(unitTypes[u]), 1);
 				changed = true;
 			} else if (type === EVENT_DEATH) {
+				if (UNIT_TYPE_LIST[unitTypes[u]].body === 'fire') continue;
 				// events[at + 2] — клетка, где юнит умер.
 				bump(events[at + 2] * DIRT_CHANNELS + impactChannel(unitTypes[u]), 1);
 				changed = true;
 			}
 		}
 		for (let i = landStart[k]; i < landStart[k + 1]; i++) {
+			if (landTime[i] <= from || landTime[i] > to) continue;
 			bump(landCell[i] * DIRT_CHANNELS + CHANNEL_ARROW, 1);
 			changed = true;
 		}
@@ -115,27 +124,28 @@ export function createDirtTimeline(record) {
 	const snapshots = [new Uint8Array(cellCount * DIRT_CHANNELS)];
 	for (let k = 0; k < tickCount; k++) {
 		applyTick(k);
-		workTick = k + 1;
-		if (workTick % KEYFRAME_INTERVAL === 0) snapshots.push(counts.slice());
+		if ((k + 1) % KEYFRAME_INTERVAL === 0) snapshots.push(counts.slice());
 	}
 	// Возвращаемся к нулевому состоянию, дальше проигрывание пойдёт заново.
 	counts.fill(0);
-	workTick = 0;
 
-	/** @param {number} tick */
-	const seek = (tick) => {
-		const target = Math.max(0, Math.min(tickCount, Math.floor(tick)));
-		let changed = false;
-		if (target < workTick) {
-			const index = Math.floor(target / KEYFRAME_INTERVAL);
+	let workTime = -1;
+	/** Fractional presentation time; redraw only when a real contribution changes. */
+	const seek = time => {
+		const target = Math.max(-1, Math.min(tickCount, time));
+		if (target === workTime) return false;
+		let from = workTime, first = Math.max(0, Math.floor(from)), changed = false;
+		if (target < workTime) {
+			const index = Math.floor(Math.max(0, target) / KEYFRAME_INTERVAL);
 			counts.set(snapshots[index]);
-			workTick = index * KEYFRAME_INTERVAL;
+			first = index * KEYFRAME_INTERVAL;
+			from = -Infinity;
 			changed = true;
 		}
-		while (workTick < target) {
-			if (applyTick(workTick)) changed = true;
-			workTick++;
+		for (let k = first; k <= Math.min(tickCount - 1, Math.floor(target)); k++) {
+			if (applyTick(k, from, target)) changed = true;
 		}
+		workTime = target;
 		return changed;
 	};
 

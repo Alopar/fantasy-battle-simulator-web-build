@@ -1,3 +1,4 @@
+import { createPlantMap } from '../core/plants.js';
 /**
  * Three.js сцена: поле внутри цельного ландшафта, небо, свет и камера.
  *
@@ -13,9 +14,12 @@
  */
 
 import * as THREE from '../vendor/three.module.js';
+import { createShadowCompositor } from './shadowBlending.js';
 import { t } from '../i18n/index.js';
 import { planDecor, createShrubs, createLandscapeDecor } from './decor.js';
 import { createTerrain } from './terrain.js';
+import { SUN_DIRECTION } from './daylight.js';
+import { battlefieldFogRange } from './atmosphere.js';
 import { createGrass } from './grass.js';
 import { getGraphicsSettings, subscribeGraphics } from './graphicsSettings.js';
 import { stageScale } from './stage.js';
@@ -91,27 +95,30 @@ export function loadSky(onProgress) {
  * @param {{seed?: number}} [options]
  * @returns {SceneView}
  */
-export function createScene(container, field, { seed = 0 } = {}) {
+export function createScene(container, field, { seed = 0, plants = createPlantMap(field,seed) } = {}) {
 	const renderer = new THREE.WebGLRenderer({ antialias: true });
+	const shadowCompositor = createShadowCompositor(renderer);
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 	renderer.domElement.className = 'battle-canvas';
 	container.appendChild(renderer.domElement);
 
 	const scene = new THREE.Scene();
-	const haze = new THREE.Color(0xb9cbd5);
+	const haze = new THREE.Color(0xb8cbdc);
 	const sky = createSky(haze);
 	scene.background = sky ?? new THREE.Color(SKY_FALLBACK);
 
-	scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-	const sun = new THREE.DirectionalLight(0xfff3e0, 0.9);
-	sun.position.set(-8, 20, 10);
+	scene.add(new THREE.AmbientLight(0xffffff, 0.04));
+	scene.add(new THREE.HemisphereLight(0xe7efff, 0x8b8d7b, 0.26));
+	const sun = new THREE.DirectionalLight(0xfffaf2, 2.9);
+	sun.position.set(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z);
 	scene.add(sun);
 
 	let terrain = null;
+	let environmentTime = 0;
 	let landscape = null;
 	let worldReach = 0;
 	let gridVisible = getBattleSettings().showGrid;
-	const shrubs = createShrubs(planDecor(field));
+	const shrubs = createShrubs(planDecor(field,seed,plants));
 	scene.add(shrubs.mesh);
 	let grass = null;
 	let dirtTexture = null;
@@ -120,7 +127,7 @@ export function createScene(container, field, { seed = 0 } = {}) {
 		const { showGrass, grassDistance, grassDensity } = getGraphicsSettings();
 		if (showGrass) {
 			if (grass) { grass.setDrawDistance(grassDistance); grass.setDensity(grassDensity); return; }
-			grass = createGrass(field, seed, { reach: worldReach, heightAt: terrain.heightAt, drawDistance: grassDistance, density: grassDensity });
+			grass = createGrass(field, seed, { plants, reach: worldReach, heightAt: terrain.heightAt, drawDistance: grassDistance, density: grassDensity });
 			grass.setDirtTexture(dirtTexture);
 			grass.update(0, camera);
 			scene.add(grass.mesh);
@@ -204,6 +211,11 @@ export function createScene(container, field, { seed = 0 } = {}) {
 		);
 		camera.position.y = Math.max(camera.position.y, (terrain?.heightAt(camera.position.x, camera.position.z) ?? 0) + 1);
 		camera.lookAt(target);
+		if (scene.fog) {
+			const range = battlefieldFogRange(camera.position, field);
+			scene.fog.near = range.near;
+			scene.fog.far = range.far;
+		}
 	};
 
 	/**
@@ -387,6 +399,8 @@ export function createScene(container, field, { seed = 0 } = {}) {
 	 * @param {number} dtSeconds
 	 */
 	const update = (dtSeconds) => {
+		if (Number.isFinite(dtSeconds)) environmentTime += Math.max(0, Math.min(dtSeconds, 0.1));
+		terrain?.update(environmentTime);
 		let dx = 0;
 		let dz = 0;
 		if (pressed.has('KeyA') || pressed.has('ArrowLeft')) dx -= 1;
@@ -400,7 +414,7 @@ export function createScene(container, field, { seed = 0 } = {}) {
 		}
 		placeCamera();
 		grass?.update(dtSeconds, camera);
-		renderer.render(scene, camera);
+		shadowCompositor.render(scene, camera);
 	};
 
 	const resetView = () => {
@@ -428,6 +442,7 @@ export function createScene(container, field, { seed = 0 } = {}) {
 		terrain.dispose();
 		landscape.dispose();
 		sky?.dispose();
+		shadowCompositor.dispose();
 		renderer.dispose();
 		// Освобождаем WebGL-контекст: при возврате в меню бои пересоздаются, а браузер ограничивает их число.
 		renderer.forceContextLoss();

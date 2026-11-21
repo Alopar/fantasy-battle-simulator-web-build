@@ -1,0 +1,5 @@
+{
+  "magicSchools": [
+    {"id":"pyromancy","name":{"ru":"Пиромантия","en":"Pyromancy"},"description":{"ru":"Искусство управления огнём.","en":"The art of controlling fire."}}
+  ]
+}

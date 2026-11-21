@@ -5,8 +5,8 @@
 /** @typedef {import('./weapons.js').WeaponEffectGrant} WeaponEffectGrant */
 const LOCALES = ['ru', 'en'];
 const KINDS = new Set(['melee', 'ranged', 'breath']);
-/** @param {{damageTypeById: Function, effectById: Function}} dependencies */
-export function createWeaponParser({damageTypeById, effectById}) {
+/** @param {{damageTypeById: Function, effectById: Function, weaponTypeById: Function}} dependencies */
+export function createWeaponParser({damageTypeById, effectById, weaponTypeById}) {
  return {parseConfig, parseWeapon};
 function parseConfig(data) {
 	if (!data || typeof data !== 'object' || !Array.isArray(/** @type {{weapons?: unknown}} */ (data).weapons)) {
@@ -33,11 +33,14 @@ function parseWeapon(raw, index) {
 	const path = `weapons[${index}]`;
 	const source = objectAt(raw, path);
 	const id = requireString(source.id, `${path}.id`, /^[a-z][a-z0-9_]*$/);
+	const type = requireString(source.type, `${path}.type`, /^[a-z][a-z0-9_]*$/);
+	try { weaponTypeById(type); } catch { throw new Error(`${path}.type: неизвестный тип оружия «${type}»`); }
 	const kind = requireString(source.kind, `${path}.kind`);
 	if (!KINDS.has(kind)) throw new Error(`${path}.kind: неизвестный вид «${kind}»`);
 	/** @type {Weapon} */
 	const weapon = {
 		id,
+		type,
 		name: requireLocalized(source.name, `${path}.name`),
 		description: requireLocalized(source.description, `${path}.description`),
 		kind: /** @type {'melee' | 'ranged' | 'breath'} */ (kind),
@@ -58,7 +61,9 @@ function parseWeapon(raw, index) {
 		weapon.range = requireInt(source.range, `${path}.range`, 2);
 		weapon.ammo = requireInt(source.ammo, `${path}.ammo`, 0);
 	} else if (kind === 'breath') {
-		if (source.range !== undefined) throw new Error(`${path}: у дыхания нет дальности`);
+		weapon.range = requireInt(source.range, `${path}.range`, 1);
+		weapon.angle = requireInt(source.angle, `${path}.angle`, 1);
+		if (weapon.angle > 360) throw new Error(`${path}.angle: нужно не больше 360`);
 		if (source.ammo !== undefined) throw new Error(`${path}: у дыхания нет боезапаса`);
 	} else {
 		if (source.range !== undefined) throw new Error(`${path}: дальность только у дальнего оружия`);

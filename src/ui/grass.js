@@ -1,3 +1,4 @@
+import { woodlandAt } from '../core/plants.js';
 /** Noise-shaped grass carpets across the landscape, sharing the field's blood texture. */
 import * as THREE from '../vendor/three.module.js';
 import { createRng } from '../core/rng.js';
@@ -67,6 +68,7 @@ function planTile(field, seed, terrain, tile, visit) {
 		const x = left + rng.float() * TILE_SIZE, z = top + rng.float() * TILE_SIZE;
 		const accept = rng.float(), size = 0.08 + rng.float() * 0.065, variant = rng.float();
 		if (x < -reach || x > field.width + reach || z < -reach || z > field.height + reach) continue;
+		if (terrain.plants && woodlandAt(terrain.plants,field,x,z)) continue;
 		if (accept >= grassCoverage(x, z, seed) * grassDensity(field, x, z) / proposalDensity) continue;
 		visit(x, z, heightAt(x, z), size, variant);
 	}
@@ -79,10 +81,10 @@ function planTile(field, seed, terrain, tile, visit) {
  * @param {(x:number,z:number,y:number,size:number,variant:number)=>void} [visit]
  */
 export function planGrass(field, seed, { reach = 100, heightAt = () => 0,
-	center = { x: field.width / 2, z: field.height / 2 } } = {}, visit) {
+	center = { x: field.width / 2, z: field.height / 2 }, plants } = {}, visit) {
 	const items = [];
 	const accept = visit ?? ((x, z, y, size, variant) => items.push({ x, z, y, size, variant }));
-	for (const tile of grassTiles(field, reach, center)) planTile(field, seed, { reach, heightAt }, tile, accept);
+	for (const tile of grassTiles(field, reach, center)) planTile(field, seed, { reach, heightAt, plants }, tile, accept);
 	return items;
 }
 
@@ -99,7 +101,7 @@ export function createGrass(field, seed, terrain) {
 	const emptyDirt = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 	emptyDirt.needsUpdate = true;
 	const plane = new THREE.PlaneGeometry(1, 1);
-	const landscape = { reach: terrain?.reach ?? 100, heightAt: terrain?.heightAt ?? (() => 0) };
+	const landscape = { plants: terrain?.plants, reach: terrain?.reach ?? 100, heightAt: terrain?.heightAt ?? (() => 0) };
 	const material = new THREE.ShaderMaterial({
 		uniforms: {
 			uMap: { value: texture }, uDirt: { value: emptyDirt },

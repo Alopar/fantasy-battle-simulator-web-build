@@ -6,6 +6,7 @@
  * fast — шаг каждый тик хода, slow — один шаг за ход, pushing — расталкивание союзников,
  * juggernaut — снос малых деревьев полноразмерными юнитами. Новая запись в конфиге
  * даёт id, на который можно сослаться, но шаг от неё не меняется, пока бой её не учитывает.
+ * Необязательные damageModifiers работают для любой черты без отдельного кода боя.
  */
 
 /**
@@ -20,11 +21,13 @@
  * @property {string} id Ключ черты. На него ссылается поле traits в config/units.json.
  * @property {LocalizedText} name Название.
  * @property {LocalizedText} description Описание правила. Самого правила в конфиге нет: его считает бой.
+ * @property {import('./damage-schema.js').DamageModifiers} [damageModifiers] Добавки к сопротивлениям и избеганию.
  */
 
+import { parseDamageModifiers } from './damage-schema.js';
 const CONFIG_URL = new URL('../../config/traits.json', import.meta.url);
 const LOCALES = ['ru', 'en'];
-const TRAIT_FIELDS = new Set(['id', 'name', 'description']);
+const TRAIT_FIELDS = new Set(['id', 'name', 'description', 'damageModifiers']);
 /** Черты, без которых расчёт боя не запускается: их id зашиты в core/battle.js. */
 const REQUIRED_IDS = ['fast', 'slow', 'pushing', 'juggernaut'];
 
@@ -80,7 +83,7 @@ export function traitById(id) {
  * @param {unknown} data
  * @returns {Trait[]}
  */
-function parseTraitConfig(data) {
+export function parseTraitConfig(data) {
 	if (!data || typeof data !== 'object' || !Array.isArray(/** @type {{traits?: unknown}} */ (data).traits)) {
 		throw new Error('Конфиг черт: нужен объект с массивом traits');
 	}
@@ -115,6 +118,7 @@ function parseTrait(raw, index) {
 		id: requireString(source.id, `${path}.id`, /^[a-z][a-z0-9_]*$/),
 		name: requireLocalized(source.name, `${path}.name`),
 		description: requireLocalized(source.description, `${path}.description`),
+		...(source.damageModifiers === undefined ? {} : { damageModifiers: parseDamageModifiers(source.damageModifiers, `${path}.damageModifiers`) }),
 	};
 }
 

@@ -1,0 +1,130 @@
+{
+  "spells": [
+    {
+      "id": "fire_arrows",
+      "name": {
+        "ru": "Огненные стрелы",
+        "en": "Fire Arrows"
+      },
+      "description": {
+        "ru": "Три огненные стрелы одновременно летят в клетку врага. Каждая может отклониться и попасть в любого бойца. После каста необходимо выждать три полных хода. Нельзя применять в ближнем бою.",
+        "en": "Three fire arrows fly simultaneously toward an enemy cell. Each can scatter and hit any combatant. The caster must wait three full turns before casting again. Cannot be cast in melee."
+      },
+      "direction": "evocation",
+      "school": "pyromancy",
+      "targeting": "projectile",
+      "handler": "projectile_volley",
+      "range": 10,
+      "projectileCount": 3,
+      "damageMin": 4,
+      "damageMax": 7,
+      "damageType": "fire",
+      "projectileVisual": "fire_arrow",
+      "tier": 1
+    },
+    {
+      "id": "fireball",
+      "name": {
+        "ru": "Огненный шар",
+        "en": "Fireball"
+      },
+      "description": {
+        "ru": "Огненный шар летит с отклонением. Огненная волна поражает клетку попадания и 4 случайные соседние клетки, нанося 8–12 огненного урона каждому бойцу, включая союзников.",
+        "en": "A scattering fireball sends a fire wave through its landing cell and 4 random neighbouring cells, dealing 8–12 fire damage to every combatant, including allies."
+      },
+      "direction": "evocation",
+      "school": "pyromancy",
+      "targeting": "projectile",
+      "handler": "projectile_cell",
+      "areaCells": 5,
+      "range": 10,
+      "projectileCount": 1,
+      "damageMin": 8,
+      "damageMax": 12,
+      "damageType": "fire",
+      "projectileVisual": "fireball",
+      "tier": 2
+    },
+    {
+      "id": "ignite",
+      "name": {
+        "ru": "Поджог",
+        "en": "Ignite"
+      },
+      "description": {
+        "ru": "Поджигает выбранного врага без промаха. Наносит 3 огненного урона в начале каждого из следующих десяти ходов, мимо брони и уклонения. Сопротивление и иммунитет действуют. Уже горящие цели пропускаются.",
+        "en": "Ignites a selected enemy without missing. Deals 3 fire damage at the start of each of the next ten turns, bypassing armor and avoidance. Resistance and immunity apply. Already burning targets are skipped."
+      },
+      "direction": "evocation",
+      "school": "pyromancy",
+      "targeting": "unit",
+      "handler": "ignite",
+      "range": 10,
+      "damageMin": 3,
+      "damageMax": 3,
+      "damageType": "fire",
+      "effect": "burning",
+      "duration": 10,
+      "tier": 2
+    },
+    {
+      "id": "fire_protection",
+      "name": {
+        "ru": "Защита от огня",
+        "en": "Protection from Fire"
+      },
+      "description": {
+        "ru": "Зачаровывает союзника, даруя бессрочный иммунитет к огню, в том числе после гибели мага. Уже защищённые цели пропускаются; при отсутствии подходящих союзников маг защищает себя. Не снимает горение.",
+        "en": "Enchants an ally with indefinite fire immunity that remains after the caster dies. Already protected targets are skipped; without a suitable ally the caster protects themselves. Does not remove burning."
+      },
+      "direction": "enchantment",
+      "school": "pyromancy",
+      "targeting": "unit",
+      "targetSide": "ally",
+      "handler": "enchant_ally",
+      "range": 10,
+      "effect": "fire_protection",
+      "protectionType": "fire",
+      "tier": 1
+    },
+    {
+      "id": "mass_fire_protection",
+      "name": {
+        "ru": "Массовая защита от огня",
+        "en": "Mass Protection from Fire"
+      },
+      "description": {
+        "ru": "Дарует бессрочный иммунитет к огню всем союзникам в области из 12 клеток: выбранной клетке и случайно добавленным соседним клеткам. Враги не затрагиваются. Защита сохраняется после гибели мага и не снимает горение. Уже защищённые цели пропускаются.",
+        "en": "Grants indefinite fire immunity to all allies in an area of 12 cells: the selected cell and randomly added neighbouring cells. Enemies are unaffected. Protection survives the caster and does not remove burning. Already protected targets are skipped."
+      },
+      "direction": "enchantment",
+      "school": "pyromancy",
+      "targeting": "cell",
+      "targetSide": "ally",
+      "handler": "enchant_area",
+      "range": 10,
+      "effect": "fire_protection",
+      "protectionType": "fire",
+      "tier": 2,
+      "areaCells": 12
+    },
+    {
+      "id": "summon_fire_elemental",
+      "name": {
+        "ru": "Призыв огненного элементаля",
+        "en": "Summon Fire Elemental"
+      },
+      "description": {
+        "ru": "Призывает огненного элементаля в свободную соседнюю клетку. Он действует со следующего хода и остаётся до гибели. Требует 2 хода подготовки, без отката.",
+        "en": "Summons a fire elemental into a free adjacent cell. It acts next turn and remains until killed. Requires 2 turns of preparation, without cooldown."
+      },
+      "direction": "conjuration",
+      "school": "pyromancy",
+      "targeting": "adjacent_cell",
+      "handler": "summon",
+      "range": 1,
+      "summonUnit": "fire_elemental",
+      "tier": 3
+    }
+  ]
+}

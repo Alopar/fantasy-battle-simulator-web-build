@@ -10,6 +10,9 @@
 .start-divider::after { transform:rotate(180deg); }
 .start .start-actions { position:static; display:flex; flex-direction:column; align-items:stretch; transform:none; gap:16px; }
 .start-actions .k-btn { min-width:280px; min-height:64px; font-size:24px; }
+.start .start-fullscreen { position:absolute; right:max(24px,env(safe-area-inset-right)); bottom:max(24px,env(safe-area-inset-bottom)); }
+.start-fullscreen-error { position:absolute; right:24px; bottom:88px; max-width:min(320px,calc(100% - 48px)); margin:0; color:#e7a5a5; font-size:14px; text-align:right; }
+.settings-window .settings-fullscreen-error { color:#e7a5a5; font-size:13px; margin:0; }
 .settings-modal { padding:32px; background:rgba(2,4,9,.38); backdrop-filter:blur(12px); }
 .settings-modal .settings-window { width:min(660px,100%); min-width:0; max-height:100%; padding:30px 38px; border:1px solid #c1d5f01c; border-radius:12px; background:linear-gradient(145deg,#a6bfd010,#080c146b); box-shadow:0 24px 90px #0006,inset 0 1px 0 #ffffff09; gap:18px; overflow:hidden; }
 .settings-tabs { display:flex; flex-shrink:0; gap:8px; }

@@ -1,0 +1,103 @@
+{
+  "version": 2,
+  "method": "Built-in image_gen; original transparent PNG and alpha preserved; active files are unchanged copies",
+  "icons": [
+    {
+      "id": "sword",
+      "source": "sources/sword-v2.png",
+      "output": "active/sword.png",
+      "prompt": "Edit target image 1, a white monochrome medieval RPG pictogram. Preserve soft hand-inked storybook woodcut style, broad white shapes, transparent cutouts and transparent background. No text, frame, color, gray, gradients, shadows, grain or tiny hatching. Center the symbol on a square canvas, leave about 15 percent margins. Keep this same straight sword design, rotate its entire orientation to a strong 40 degree diagonal: pommel at lower left, tip at upper right. Keep blade straight and proportions intact.",
+      "sha256": "990f2487fd965daf0aaf848a88fd955dad3469830043dd756257b33edb8e0691",
+      "previous": {
+        "source": "reserve/v1/sword.png",
+        "sha256": "d604b4d88bf9e21b9cf426ea1f267b52ba7f7ce808e452f3d6dc48391c9f4f93",
+        "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a straight medieval sword"
+      }
+    },
+    {
+      "id": "knife",
+      "source": "sources/knife-v2.png",
+      "output": "active/knife.png",
+      "prompt": "Edit target image 1, a white monochrome medieval RPG pictogram. Preserve soft hand-inked storybook woodcut style, broad white shapes, transparent cutouts and transparent background. No text, frame, color, gray, gradients, shadows, grain or tiny hatching. Center the symbol on a square canvas, leave about 15 percent margins. Keep this same short broad dagger design, rotate its entire orientation to a strong 40 degree diagonal: pommel at lower left, tip at upper right. Keep its short blade and proportions intact.",
+      "sha256": "54a7fbfa49602379966939d343cbfaa838f57133149dd687b8a94a91ae166fb2",
+      "previous": {
+        "source": "reserve/v1/knife.png",
+        "sha256": "a458bf28aa88879aa5667d5ce32d0af5432539dd0a09409c4a191e320614db73",
+        "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a short broad dagger"
+      }
+    },
+    {
+      "id": "club",
+      "source": "sources/club.png",
+      "output": "active/club.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a thick knobbly wooden club",
+      "sha256": "f223bda80e8cb8b507f40b4ffda991bca94fdbe53010f8b7ac164d69ff752054"
+    },
+    {
+      "id": "hammer",
+      "source": "sources/hammer.png",
+      "output": "active/hammer.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a medieval war hammer with a broad blunt head",
+      "sha256": "c255f74085f63162d73d1fb712b8cb608c10d54d069f6835a23eb5a562c67767"
+    },
+    {
+      "id": "claws",
+      "source": "sources/claws-v2.png",
+      "output": "active/claws.png",
+      "prompt": "Edit target image 1, a white monochrome medieval RPG pictogram. Preserve soft hand-inked storybook woodcut style, broad white shapes, transparent cutouts and transparent background. No text, frame, color, gray, gradients, shadows, grain or tiny hatching. Center the symbol on a square canvas, leave about 15 percent margins. Redesign as a close-up of FOUR large long curved bear claws fanning out, pointing diagonally down-left. Claws dominate 80 percent of the symbol, only tiny rounded toe bases connecting them, almost no paw or fur. Broad readable tapered ivory talons with one broad cutout each. No whole animal, no arm, no long furry wrist.",
+      "sha256": "33a8e0aa26adc9fd5e6d0d3db6894907aaf1ae86f29aba886c4af952041623e4",
+      "previous": {
+        "source": "reserve/v1/claws.png",
+        "sha256": "95c08cfc25e862150712a324fb092471f0a1d5ddbb1b403275fc362a6175737f",
+        "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a beast paw with three large curved claws"
+      }
+    },
+    {
+      "id": "bite",
+      "source": "sources/bite-v2.png",
+      "output": "active/bite.png",
+      "prompt": "Edit target image 1, a white monochrome medieval RPG pictogram. Preserve soft hand-inked storybook woodcut style, broad white shapes, transparent cutouts and transparent background. No text, frame, color, gray, gradients, shadows, grain or tiny hatching. Center the symbol on a square canvas, leave about 15 percent margins. Replace with shark-like teeth ONLY: two clean curved opposing arcs of large triangular shark teeth framing an open mouth-shaped negative space. No skull, no jawbones, no gums, no lips, no face, no flesh. Teeth form the arcs themselves, with minimal thin connective strip if needed; bold white triangular teeth and transparent gaps. Recognizable shark bite emblem.",
+      "sha256": "3f1a10e3fa1a7ad11bb37a24e9406043766b851920780cf84ab8d7920a50a63c",
+      "previous": {
+        "source": "reserve/v1/bite.png",
+        "sha256": "16879def6522e4632ce0ee1db7fb6e1ed06b7505de588bcb2483fd06a6dbaab9",
+        "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: open beast jaws with large fangs"
+      }
+    },
+    {
+      "id": "breath",
+      "source": "sources/breath.png",
+      "output": "active/breath.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a short dragon snout exhaling three broad curling streams, no element-specific flame",
+      "sha256": "7cc9c89d54c64df75c2399825f10ddd8ca5d4b540edd9c95c2896b989380f88c"
+    },
+    {
+      "id": "bow",
+      "source": "sources/bow.png",
+      "output": "active/bow.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a curved wooden bow and one arrow",
+      "sha256": "d422eeac6a72f6bbe7093085d2d4e69a68d5df9f1eeb7c2ce9de97cacc87242c"
+    },
+    {
+      "id": "spear",
+      "source": "sources/spear.png",
+      "output": "active/spear.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a long wooden spear with a broad leaf-shaped point",
+      "sha256": "8860d1ae7a79907d3067f2fb945c9e83626a88e06f50335445e781477aaa97b2"
+    },
+    {
+      "id": "axe",
+      "source": "sources/axe.png",
+      "output": "active/axe.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a medieval single-bladed axe",
+      "sha256": "3b80d00b5a70e28e1c37e0370769c500d1b1c6d6e514658ecd38505fcba7b61e"
+    },
+    {
+      "id": "fist",
+      "source": "sources/fist.png",
+      "output": "active/fist.png",
+      "prompt": "Use case: stylized-concept. ONE monochrome weapon type pictogram for a medieval fantasy RPG. Match softly hand-drawn medieval storybook woodcut icons: organic rounded slightly imperfect curves, bold white masses, few broad clear cutouts, readable at 32px. One centered compact symbol with 15% margins on square canvas. White silhouette on transparent background. No color, gradients, lighting, shadows, texture, fine hatching, text, frame or badge. Not geometric or modern. Subject: a large clenched fist",
+      "sha256": "562e76d112dce3d4b38a07ee1043219b47ec860f41a8ed647dd739b456f75b15"
+    }
+  ]
+}

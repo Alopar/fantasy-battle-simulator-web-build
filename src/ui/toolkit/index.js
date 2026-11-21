@@ -1,3 +1,4 @@
+import { positionTooltip as positionTooltipBubble, bindSystemTooltips } from './tooltip.js';
 import { normalizeScroll } from './scroll-model.js';
 import { SLICES, assetUrl } from './catalog.js';
 import { normalizeBorder, hasExtra, paintCanvas } from './slice-model.js';
@@ -146,10 +147,20 @@ function paintSlices(scope = root) {
   const local = new AbortController();
   const listen = (target, type, fn) => target?.addEventListener(type, fn, { signal: local.signal });
   let drag = null;
+  let tipPoint = null;
   const resize = new ResizeObserver(() => layout());
   const input = part('input') || part('control');
   const options = () => parts('option');
   const enabled = () => options().filter((p) => !p.disabled && p.getAttribute('aria-disabled') !== 'true');
+  let menuScroll=null;
+  if(kind==='dropdown'){
+   menuScroll=document.createElement('div');menuScroll.className='k-scroll k-dropdown-scroll';menuScroll.dataset.kId='scroll';menuScroll.setAttribute('role','scrollbar');menuScroll.tabIndex=0;
+   menuScroll.setAttribute('aria-label',t('toolkit.scroll.label'));menuScroll.setAttribute('aria-orientation','vertical');menuScroll.setAttribute('aria-valuemin','0');menuScroll.setAttribute('aria-valuemax','0');menuScroll.setAttribute('aria-valuenow','0');menuScroll.dataset.kVisibleRatio='1';menuScroll.hidden=true;
+   menuScroll.innerHTML='<div class="k-scroll-track" data-k-part="track"><div class="k-scroll-thumb" data-k-part="thumb"></div></div>';el.append(menuScroll);
+   listen(part('menu'),'scroll',()=>layout());resize.observe(part('menu'));
+   listen(menuScroll,'k-change',event=>{event.stopPropagation();part('menu').scrollTop=Number(event.detail.value);});
+  }
+
   function notify(type, extra = {}) {
    el.dispatchEvent(new CustomEvent(type, { bubbles: true, detail: { component: kind, value: getValue(), state: getState(), ...extra } }));
   }
@@ -169,11 +180,19 @@ function paintSlices(scope = root) {
     const checked = state === 'checked'; el.dataset.kState = checked ? 'checked' : 'empty'; el.setAttribute('aria-checked',String(checked)); return;
    }
    if ('disabled' in el && ['disabled','default'].includes(state)) el.disabled = state === 'disabled';
-   if (kind === 'button' && ['on','off'].includes(state)) el.setAttribute('aria-pressed',String(state === 'on'));
+   if (['button','icon-button'].includes(kind) && ['on','off'].includes(state)) el.setAttribute('aria-pressed',String(state === 'on'));
    el.dataset.kState = state;
    if(kind==='scroll') {el.setAttribute('aria-disabled',String(state==='disabled'));if(state==='disabled')drag=null;}
    const open = state === 'open';
-   if (kind === 'dropdown') { part('menu').hidden = !open; part('trigger').setAttribute('aria-expanded', String(open)); }
+   if (kind === 'tooltip') {
+    const bubble = part('bubble');
+    if (bubble?.showPopover) {
+     if (open && !bubble.matches(':popover-open')) bubble.showPopover();
+     else if (!open && bubble.matches(':popover-open')) bubble.hidePopover();
+    }
+    if (open) positionTooltip();
+   }
+   if (kind === 'dropdown') { part('menu').hidden = !open; part('trigger').setAttribute('aria-expanded', String(open)); layout(); }
   }
 
   function setValue(value) {
@@ -222,7 +241,20 @@ function paintSlices(scope = root) {
    for(const [key,value] of Object.entries({'aria-orientation':config.orientation,'aria-valuemin':config.min,'aria-valuemax':config.max,'aria-valuenow':config.value,'data-k-visible-ratio':config.visibleRatio})) if(el.getAttribute(key)!==String(value))el.setAttribute(key,String(value));
    layout();
   }
+  function positionTooltip() {
+   const bubble=part('bubble');if(!bubble)return;
+   const anchor=(part('trigger')||el).getBoundingClientRect();
+   positionTooltipBubble(bubble,anchor,tipPoint);
+  }
   function layout() {
+   if(kind==='dropdown'&&menuScroll){
+    const menu=part('menu'),max=Math.max(0,menu.scrollHeight-menu.clientHeight),control=instances.get(menuScroll);
+    menuScroll.hidden=menu.hidden||max<=1;
+    menuScroll.style.height=`${Math.max(0,menu.clientHeight-12)}px`;
+    if(control)control.setScrollOptions({min:0,max,value:menu.scrollTop,visibleRatio:menu.scrollHeight?Math.min(1,menu.clientHeight/menu.scrollHeight):1});
+   }
+
+   if(kind==='tooltip' && getState()==='open')positionTooltip();
    if(kind!=='scroll')return;
    const track=part('track'),thumb=part('thumb');if(!track||!thumb)return;
    const config=scrollOptions(),vertical=config.orientation==='vertical',length=vertical?track.clientHeight:track.clientWidth;
@@ -238,7 +270,7 @@ function paintSlices(scope = root) {
    else if (options().includes(p)) { setValue(options().indexOf(p)); if (kind === 'dropdown') { setState('closed'); part('trigger').focus(); } }
    else if (kind === 'dropdown' && name === 'trigger') setState(getState() === 'open' ? 'closed' : 'open');
    else if (kind === 'stepper' && ['inc','dec'].includes(name)) {
-    const step = Number(input.step || 1); setValue(Number((Number(input.value) + (name === 'inc' ? 1 : -1)*(Number.isFinite(step) && step > 0 ? step : 1)).toPrecision(12)));
+    const step = Number(p.dataset.kStep || input.step || 1); setValue(Number((Number(input.value) + (name === 'inc' ? 1 : -1)*(Number.isFinite(step) && step > 0 ? step : 1)).toPrecision(12)));
    }
    notify('k-action', { action: name || 'activate' });
    if (['checkbox','choice','dropdown','stepper'].includes(kind)) notify('k-change');
@@ -261,11 +293,20 @@ function paintSlices(scope = root) {
   }
   if (kind === 'checkbox') setState(getValue());
   if (kind === 'tooltip') {
-   listen(el,'pointerenter',()=>setState('open'));
-   listen(el,'pointerleave',()=>{ if(!el.contains(document.activeElement))setState('closed'); });
-   listen(el,'focusin',()=>setState('open'));
-   listen(el,'focusout',(event)=>{ if(!el.contains(event.relatedTarget))setState('closed'); });
-   listen(el,'keydown',(event)=>{ if(event.key==='Escape')setState('closed'); });
+   const bubble=part('bubble');
+   if(bubble) {bubble.setAttribute('popover','manual');resize.observe(bubble);}
+   let hovering=false;
+   const follow=event=>{if(event.pointerType==='touch')return;hovering=true;tipPoint={x:event.clientX,y:event.clientY};if(getState()!=='open')setState('open');else positionTooltip();};
+   listen(el,'pointerenter',follow);
+   listen(el,'pointermove',follow);
+   listen(el,'pointerleave',()=>{hovering=false;tipPoint=null;if(!el.contains(document.activeElement))setState('closed');else positionTooltip();});
+   listen(el,'focusin',()=>{if(!hovering)tipPoint=null;setState('open');});
+   listen(el,'focusout',event=>{if(!el.contains(event.relatedTarget)&&!hovering)setState('closed');});
+   listen(el,'keydown',event=>{if(event.key==='Escape')setState('closed');});
+   listen(window,'resize',()=>{if(getState()==='open')positionTooltip();});
+   listen(document,'scroll',()=>{if(getState()==='open')positionTooltip();});
+   if(window.visualViewport) {listen(window.visualViewport,'resize',()=>layout());listen(window.visualViewport,'scroll',()=>layout());}
+   setState(el.dataset.kState==='open'?'open':'closed');
   }
   if (kind === 'progress') setValue(Number(el.style.getPropertyValue('--k-value') || 0));
   if (options().length) setValue(Math.max(0,getValue()));
@@ -301,7 +342,7 @@ function paintSlices(scope = root) {
     setScrollOptions({});
    }
   }
-  return { getValue, getState, setValue, setState, getScrollOptions:scrollOptions, setScrollOptions, layout, dispose() { local.abort(); resize.disconnect(); } };
+  return { getValue, getState, setValue, setState, getScrollOptions:scrollOptions, setScrollOptions, layout, dispose() { if(kind==='tooltip' && part('bubble')?.matches(':popover-open'))part('bubble').hidePopover(); local.abort(); resize.disconnect(); menuScroll?.remove(); } };
  }
  function refresh() {
   if (disposed) return;
@@ -324,12 +365,13 @@ function paintSlices(scope = root) {
  });
  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-k-variant','data-k-state','aria-orientation','data-k-visible-ratio','aria-valuemin','aria-valuemax']});
  on(document,'pointerdown',(e) => { for (const [el,c] of instances) if(el.dataset.kId === 'dropdown' && !el.contains(e.target) && c.getState() === 'open') c.setState('closed'); });
+ const unbindTooltips = bindSystemTooltips(root);
  const unbindLocale = bindLocale(root, () => {
   for (const el of root.querySelectorAll('[data-k-i18n-label]')) el.setAttribute('aria-label',t(el.dataset.kI18nLabel));
   for (const [el,c] of instances) if (el.dataset.kId === 'dropdown') c.setValue(c.getValue());
  });
  const api = { get: (el) => { if (!instances.has(el)) refresh(); return instances.get(el); }, refresh, dispose() {
-  if (disposed) return; disposed=true; observer.disconnect(); abort.abort(); unbindLocale();
+  if (disposed) return; disposed=true; observer.disconnect(); abort.abort(); unbindLocale(); unbindTooltips();
   for (const c of instances.values()) c.dispose(); instances.clear(); sliceObserver.disconnect();
   for (const el of observedSlices) clearMulti(el); observedSlices.clear();
   for (const slot of spriteImages.values()) { slot.img.onload=null; slot.img.onerror=null; } spriteImages.clear();

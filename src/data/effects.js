@@ -1,9 +1,12 @@
 /**
- * Эффекты боя. Id, название, описание и входные параметры читаются из config/effects.json
+ * Эффекты на отдельных юнитах. Эффекты поля боя — в battlefield-effects.js.
+ * Id, название, описание и входные параметры читаются из config/effects.json
  * (loadEffectConfig). Оружие ссылается на эффект строкой в своём поле effects.
  *
  * Система — правило в core/battle.js. В конфиге её нет: эффект только называет её id.
  * Id зашиты здесь. Сейчас это poison: в начале хода 1 урон мимо брони и минус 1 к счётчику.
+ * damage_modifier: бессрочный баф/дебаф по умолчанию; явное число задаёт оставшиеся ходы. Модификатор действует один раз,
+ * независимо от величины счётчика. Оба вида могут иметь damageModifiers.
  * Этот тик частиц не рождает, в проигрывании остаётся зелёная вспышка.
  * Поле value — входное число. Оружие пишет «poison:10». Эффект без value оружие пишет «poison».
  */
@@ -27,19 +30,27 @@
  * @property {LocalizedText} name Название.
  * @property {LocalizedText} description Описание входного параметра.
  * @property {string} system Id системы из кода боя.
+ * В состоянии боя -1 означает бессрочный эффект, 0 — отсутствие, положительное число — срок.
  * @property {number} index Порядковый номер в массиве effects. По нему бой держит счётчик на юните.
  * @property {EffectValue} [value] Если есть, оружие обязано передать число в этом диапазоне.
+ * @property {import('./damage-schema.js').DamageModifiers} [damageModifiers] Добавки, пока счётчик эффекта положителен.
  */
 
+import { DAMAGE_TYPE_GROUPS, parseDamageModifiers } from './damage-schema.js';
 const CONFIG_URL = new URL('../../config/effects.json', import.meta.url);
 const LOCALES = ['ru', 'en'];
 /** Система отравления. Правило считает core/battle.js. */
 export const SYSTEM_POISON = 'poison';
+/** Buff/debuff modifiers are indefinite by default; an explicit value supplies a timed exception. */
+export const SYSTEM_DAMAGE_MODIFIER = 'damage_modifier';
 /** Id систем, которые понимает бой. Другое значение в поле system конфиг не примет. */
-const SYSTEM_IDS = new Set([SYSTEM_POISON]);
+export const SYSTEM_BURNING = 'burning';
+const SYSTEM_IDS = new Set([SYSTEM_POISON, SYSTEM_DAMAGE_MODIFIER, SYSTEM_BURNING]);
 /** Этим системам на вход нужно число: у эффекта обязано быть поле value. */
-const SYSTEM_NEEDS_VALUE = new Set([SYSTEM_POISON]);
-const EFFECT_FIELDS = new Set(['id', 'system', 'name', 'description', 'value']);
+export const PERMANENT_EFFECT = -1;
+export const isEffectActive = value => value === PERMANENT_EFFECT || value > 0;
+const SYSTEM_NEEDS_VALUE = new Set([SYSTEM_POISON, SYSTEM_BURNING]);
+const EFFECT_FIELDS = new Set(['id', 'system', 'name', 'description', 'value', 'damageModifiers', 'damage', 'damageType']);
 const VALUE_FIELDS = new Set(['min', 'max']);
 /** Число эффекта лежит в этом диапазоне. Так устроен счётчик на юните. */
 const VALUE_MIN = 1;
@@ -98,7 +109,7 @@ export function effectById(id) {
  * @param {unknown} data
  * @returns {Effect[]}
  */
-function parseEffectConfig(data) {
+export function parseEffectConfig(data) {
 	if (!data || typeof data !== 'object' || Array.isArray(data)) {
 		throw new Error('Конфиг эффектов: нужен объект');
 	}
@@ -140,10 +151,19 @@ function parseEffect(raw, index) {
 		system,
 		index,
 	};
+	if (system === SYSTEM_BURNING) {
+		effect.damage = requireInt(source.damage, `${path}.damage`, 1);
+		if (!Object.hasOwn(DAMAGE_TYPE_GROUPS, source.damageType)) throw new Error(`${path}.damageType: неизвестный тип`);
+		effect.damageType = source.damageType;
+	}
 	if (source.value !== undefined) effect.value = parseValue(source.value, `${path}.value`);
+	if (source.damageModifiers !== undefined) effect.damageModifiers = parseDamageModifiers(source.damageModifiers, `${path}.damageModifiers`);
+	if (system === SYSTEM_DAMAGE_MODIFIER && !Object.values(effect.damageModifiers ?? {}).some(entries => Object.keys(entries).length > 0)) {
+		throw new Error(`${path}: системе damage_modifier нужны непустые damageModifiers`);
+	}
 	if (SYSTEM_NEEDS_VALUE.has(system)) {
 		if (!effect.value) throw new Error(`${path}: системе «${system}» нужно поле value`);
-	} else if (effect.value) {
+	} else if (effect.value && system !== SYSTEM_DAMAGE_MODIFIER) {
 		throw new Error(`${path}: система «${system}» не принимает число`);
 	}
 	return effect;

@@ -1,20 +1,55 @@
 {
-	"effects": [
-		{
-			"id": "poison",
-			"system": "poison",
-			"name": {
-				"ru": "Отравление",
-				"en": "Poison"
-			},
-			"description": {
-				"ru": "Счётчик на юните. Попадание передаёт число, несколько попаданий складываются и не поднимаются выше максимума.",
-				"en": "A counter on the unit. A hit passes a number, further hits stack, and the total does not rise above the maximum."
-			},
-			"value": {
-				"min": 1,
-				"max": 999
-			}
-		}
-	]
+  "effects": [
+    {
+      "id": "poison",
+      "system": "poison",
+      "name": {
+        "ru": "Отравление",
+        "en": "Poison"
+      },
+      "description": {
+        "ru": "Счётчик на юните. Попадание передаёт число, несколько попаданий складываются и не поднимаются выше максимума.",
+        "en": "A counter on the unit. A hit passes a number, further hits stack, and the total does not rise above the maximum."
+      },
+      "value": {
+        "min": 1,
+        "max": 999
+      }
+    },
+    {
+      "id": "burning",
+      "system": "burning",
+      "name": {
+        "ru": "Горение",
+        "en": "Burning"
+      },
+      "description": {
+        "ru": "3 огненного урона в начале хода мимо брони и уклонения. Число — оставшиеся ходы горения.",
+        "en": "3 fire damage at turn start, bypassing armor and avoidance. The counter is remaining burning turns."
+      },
+      "value": {
+        "min": 1,
+        "max": 999
+      },
+      "damage": 3,
+      "damageType": "fire"
+    },
+    {
+      "id": "fire_protection",
+      "system": "damage_modifier",
+      "name": {
+        "ru": "Защита от огня",
+        "en": "Protection from Fire"
+      },
+      "description": {
+        "ru": "Бессрочный иммунитет к огненному урону. Сохраняется после гибели наложившего заклинание мага.",
+        "en": "Indefinite immunity to fire damage. Remains after the caster dies."
+      },
+      "damageModifiers": {
+        "immunity": {
+          "fire": true
+        }
+      }
+    }
+  ]
 }

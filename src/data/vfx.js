@@ -35,6 +35,13 @@ export const IMPACT_ZOMBIE = 3;
 /** Направленная волна ядовитого дыхания. */
 export const IMPACT_BREATH_CLOUD = 4;
 export const IMPACT_LEAVES = 5;
+/** Искры огненного тела, без крови и наземных пятен. */
+export const IMPACT_FIRE = 6;
+/** Broad, slowly drifting embers for battlefield fire storms. */
+export const IMPACT_FIRE_STORM = 7;
+/** Fire arrow striking the ground: hot sparks and charred debris. */
+export const IMPACT_FIRE_ARROW_GROUND = 8;
+export const IMPACT_FIRE_WAVE = 9;
 
 /** Параметры волны: времена до применения VFX_SPEED, размеры в клетках. */
 export const BREATH_WAVE = {
@@ -49,12 +56,18 @@ export const BREATH_WAVE = {
 	thickness: 0.12,
 	colors: [0x94cb27, 0xb5e63d, 0x70a51c, 0xd0ed66],
 };
+export const FIRE_WAVE = {
+	...BREATH_WAVE, count: 20, interval: 0.035, life: [2.8, 3.6],
+	travel: 0.8, travelPerCell: 0.3, height: 0.2,
+	colors: [0xff5416, 0xff8f20, 0xffc747, 0xffe9a0],
+};
 
 /** Тип тела (поле body в data/units.js) -> вид удара. */
 export const IMPACT_BY_BODY = {
 	flesh: IMPACT_FLESH,
 	zombie: IMPACT_ZOMBIE,
 	bone: IMPACT_BONE,
+	fire: IMPACT_FIRE,
 };
 
 /** Высота точки удара по земле над поверхностью, в клетках. */
@@ -142,4 +155,37 @@ export const IMPACT_EMITTERS = [
 		speed: [0.25, 0.75], lift: [0.4, 1.1], gravity: 1.6,
 		size: [0.045, 0.09], colors: [0x769b36, 0x9fb94b, 0x426827, 0xc2bc65], grow: false,
 	}],
+	// Огненное тело рассыпается короткими восходящими искрами.
+	[{
+		shape: SHAPE_WISP, count: 16, life: 1.8,
+		speed: [0.1, 0.35], lift: [0.3, 0.8], gravity: 0,
+		size: [0.025, 0.055], colors: [0xff782d, 0xffbd45, 0xffef9b], grow: false,
+	}],
+	[{
+		shape: SHAPE_WISP, count: 10, life: 8,
+		speed: [0.15, 0.35], lift: [-0.14, -0.08], gravity: 0,
+		size: [0.16, 0.30], colors: [0xff782d, 0xffbd45, 0xffef9b], grow: false,
+	}],
+	[
+		{
+			shape: SHAPE_WISP, count: 26, life: 1.5,
+			speed: [0.30, 0.95], lift: [0.7, 1.8], gravity: 2.2,
+			size: [0.018, 0.038], colors: [0xffffff, 0xfff9df, 0xffedb3], grow: false,
+		},
+		{
+			shape: SHAPE_WISP, count: 22, life: 2.0,
+			speed: [0.18, 0.75], lift: [0.45, 1.35], gravity: 1.8,
+			size: [0.025, 0.05], colors: [0xff6c16, 0xffaa30, 0xffd15a], grow: false,
+		},
+		{
+			shape: SHAPE_CLOD, count: 14, life: 2.4,
+			speed: [0.20, 0.65], lift: [0.5, 1.25], gravity: 2.4,
+			size: [0.018, 0.042], colors: [0x080809, 0x141110, 0x241b16], grow: false,
+		},
+		{
+			shape: SHAPE_SMOKE, count: 4, life: 3.8,
+			speed: [0.04, 0.14], lift: [0.10, 0.23], gravity: 0,
+			size: [0.15, 0.24], colors: [0x0c0c0d, 0x191616], grow: true,
+		},
+	],
 ];

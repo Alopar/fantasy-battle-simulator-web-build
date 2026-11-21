@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "method": "White RGB; alpha = clamp((luminance - 3) * 255 / 250) multiplied by source alpha; no crop or resampling",
+  "icons": [
+    {
+      "id": "hp",
+      "role": "active",
+      "source": "sources/hp.png",
+      "output": "active/hp.png",
+      "sha256": "40abe070414c72480d3486e0577d074d47b68be53289b93a2dfe42b17874d4f1",
+      "prompt": "Use case: stylized-concept. Generate ONE monochrome stat icon for a medieval fantasy RPG inventory / character sheet. Art direction: softly hand-drawn medieval storybook engraving, warm old-school role-playing game interface, organic rounded forms, simple woodcut silhouette with gentle imperfect curves. It should feel like a small ink emblem from an illuminated adventurer's handbook. Bold readable masses and just a few broad ink cuts, restrained medieval craft character. NOT modern UI, NOT corporate vector icon, NOT geometric logo, NOT sci-fi. White ink on completely solid opaque black background. No colors, no gradients, no lighting or dimensional shading, no noisy distress or speckling. No lettering, no numbers, no enclosing badge or frame. Single centered symbol, square canvas, around 15% margins. Readable at 32 pixels, similar visual weight across a family of icons. Subject: a plump gently rounded heart, broad curved lobes, soft taper at bottom, one small curved broad black ink-cut accent following the left lobe. Tender organic hand-inked shape, medieval RPG health emblem. Avoid polygonal edges and straight diagonal highlights."
+    },
+    {
+      "id": "cuirass",
+      "role": "reserve",
+      "source": "sources/armor.png",
+      "output": "reserve/cuirass.png",
+      "sha256": "3348f3bc3c7dc20a66628dd71cdf2992c501dbda17c1662513ef898b31d32b5d",
+      "prompt": "Use case: stylized-concept. ONE monochrome armor stat pictogram for a medieval fantasy RPG character sheet. Soft hand-inked medieval handbook woodcut style, organic rounded silhouette, gently imperfect flowing curves, bold white masses and few broad black cuts. Match a family of softly rounded heart and hand-drawn medieval tunic figure icons. Feels like equipment from an old-school fantasy RPG inventory. Not modern signage, not corporate vector, not hard geometric logo, not sci-fi. White ink on uniform completely opaque black square background. No gray, gradients, lighting, noise, shading, small decorations, letters, numbers, enclosing frame or badge. One centered compact object with 15% padding, easy to recognize at 32 pixels. Subject: a medieval steel breastplate / cuirass seen from the front, a compact broad rounded torso, curved neckline, curved arm openings, softly tapering waist and short flared lower edge. One broad curved black central shaping cut and two broad curved black side cuts suggest forged armor. Empty armor only, no head, arms or person, no shoulder pauldrons, no abs or muscles, no straps, buckles, rivets, heraldry or cross. Soft illustrated armor emblem, not realistic render."
+    },
+    {
+      "id": "volume",
+      "role": "active",
+      "source": "sources/volume.png",
+      "output": "active/volume.png",
+      "sha256": "5e7161a56574f2718cc58f434001bdbb5a97f17527fa268e02f2b9aa337447ee",
+      "prompt": "Use case: stylized-concept. Create ONE white-on-black monochrome stat pictogram for a medieval fantasy RPG character sheet. The attached wooden shield is STYLE REFERENCE ONLY, do not depict a shield. Match its soft hand-inked woodcut curves, organic slightly irregular silhouette and bold white ink with broad black cuts. Medieval handbook / old-school RPG inventory feeling, not modern signage, not geometric corporate icon. Pure opaque black square background, white foreground. No gray, shading, gradients, texture noise, text, letters, numerals or frame. About 15% padding. Very few bold shapes, readable at 32 pixels. Subject: a simple front-facing full-body human adventurer silhouette with rounded head, broad shoulders, short plain medieval tunic, relaxed arms close to body and two stout boots. No facial features, weapons or equipment, no stick figure, no anatomy detail. Use the SAME neutral standing human proportions for this icon family. Add ONE bold HORIZONTAL double-headed measurement arrow BELOW the figure, pointing LEFT and RIGHT, spanning the width of the shoulders or slightly wider. Clear black gap separates arrow from boots. Both arrowheads softly hand-drawn leaf-like points. Figure plus horizontal width arrow only. No vertical arrow."
+    },
+    {
+      "id": "footprint",
+      "role": "active",
+      "source": "sources/footprint.png",
+      "output": "active/footprint.png",
+      "sha256": "67cfd1102f12416d0ef9c49c32a8ec34c52398d516918dbf4c79799e1cdea693",
+      "prompt": "Use case: stylized-concept. Create ONE white-on-black monochrome stat pictogram for a medieval fantasy RPG character sheet. The attached wooden shield is STYLE REFERENCE ONLY, do not depict a shield. Match its soft hand-inked woodcut curves, organic slightly irregular silhouette and bold white ink with broad black cuts. Medieval handbook / old-school RPG inventory feeling, not modern signage, not geometric corporate icon. Pure opaque black square background, white foreground. No gray, shading, gradients, texture noise, text, letters, numerals or frame. About 15% padding. Very few bold shapes, readable at 32 pixels. Subject: a simple front-facing full-body human adventurer silhouette with rounded head, broad shoulders, short plain medieval tunic, relaxed arms close to body and two stout boots. No facial features, weapons or equipment, no stick figure, no anatomy detail. Use the SAME neutral standing human proportions for this icon family. Add ONE bold VERTICAL double-headed measurement arrow to the RIGHT of the figure, pointing UP and DOWN, extending from head height to boot level. Clear black gap separates arrow from body. Both arrowheads softly hand-drawn leaf-like points. Figure plus vertical height arrow only. No horizontal arrow."
+    },
+    {
+      "id": "shield",
+      "role": "reserve",
+      "source": "sources/shield.png",
+      "output": "reserve/shield.png",
+      "sha256": "710f237a0868e299e1e00f08d4b1a8750367e6a637e05a964bc0e029e4d346bb",
+      "prompt": "Use case: stylized-concept. Generate ONE monochrome stat icon for a medieval fantasy RPG inventory / character sheet. Art direction: softly hand-drawn medieval storybook engraving, warm old-school role-playing game interface, organic rounded forms, simple woodcut silhouette with gentle imperfect curves. It should feel like a small ink emblem from an illuminated adventurer's handbook. Bold readable masses and just a few broad ink cuts, restrained medieval craft character. NOT modern UI, NOT corporate vector icon, NOT geometric logo, NOT sci-fi. White ink on completely solid opaque black background. No colors, no gradients, no lighting or dimensional shading, no noisy distress or speckling. No lettering, no numbers, no enclosing badge or frame. Single centered symbol, square canvas, around 15% margins. Readable at 32 pixels, similar visual weight across a family of icons. Subject: a stout rounded medieval wooden round shield seen from the front, slightly irregular circular contour, thick plain white rim, broad black circular separation, simple white central shield surface with a small black circular boss mark. A few broad short curved notches suggest hand craftsmanship, no fine woodgrain, no rivets or tiny details. Friendly robust medieval equipment silhouette."
+    },
+    {
+      "id": "bag",
+      "role": "reserve",
+      "source": "sources/bag.png",
+      "output": "reserve/bag.png",
+      "sha256": "877e958bba6902da07eda08fe8b450d810d3c5a104f0d5a63bbca18e2b93d96b",
+      "prompt": "Use case: stylized-concept. Generate ONE monochrome stat icon for a medieval fantasy RPG inventory / character sheet. Art direction: softly hand-drawn medieval storybook engraving, warm old-school role-playing game interface, organic rounded forms, simple woodcut silhouette with gentle imperfect curves. It should feel like a small ink emblem from an illuminated adventurer's handbook. Bold readable masses and just a few broad ink cuts, restrained medieval craft character. NOT modern UI, NOT corporate vector icon, NOT geometric logo, NOT sci-fi. White ink on completely solid opaque black background. No colors, no gradients, no lighting or dimensional shading, no noisy distress or speckling. No lettering, no numbers, no enclosing badge or frame. Single centered symbol, square canvas, around 15% margins. Readable at 32 pixels, similar visual weight across a family of icons. Subject: a squat bulging medieval tied sack seen from the front, a small gathered neck tied with a simple cord, rounded heavy bottom and two broad curved black fold cuts. This sack is a symbolic measure of occupied capacity / bulk, not money: no coin, no currency symbol, no objects spilling out. Soft organic silhouette of a full cloth sack, instantly recognizable RPG inventory pictogram."
+    },
+    {
+      "id": "footprints",
+      "role": "reserve",
+      "source": "sources/footprints.png",
+      "output": "reserve/footprints.png",
+      "sha256": "de4cf4abc713f3c91c6e4592e69969bd4a964a932eb3f2e3246c14087990b275",
+      "prompt": "Use case: stylized-concept. Generate ONE monochrome stat icon for a medieval fantasy RPG inventory / character sheet. Art direction: softly hand-drawn medieval storybook engraving, warm old-school role-playing game interface, organic rounded forms, simple woodcut silhouette with gentle imperfect curves. It should feel like a small ink emblem from an illuminated adventurer's handbook. Bold readable masses and just a few broad ink cuts, restrained medieval craft character. NOT modern UI, NOT corporate vector icon, NOT geometric logo, NOT sci-fi. White ink on completely solid opaque black background. No colors, no gradients, no lighting or dimensional shading, no noisy distress or speckling. No lettering, no numbers, no enclosing badge or frame. Single centered symbol, square canvas, around 15% margins. Readable at 32 pixels, similar visual weight across a family of icons. Subject: two broad softly drawn medieval boot sole prints, one slightly higher than the other, arranged close side by side. Each has a simple rounded forefoot and separated rounded heel with a broad black gap. Large bold simple footprints symbolize the ground area occupied by a creature. No modern shoe tread, no small grooves, no toes, no arrows, no ruler, no corner brackets, no grid."
+    },
+    {
+      "id": "helmet",
+      "role": "active",
+      "source": "sources/helmet.png",
+      "output": "active/helmet.png",
+      "sha256": "88da20027a7c0e5746cce32871865c25f8088188d9051c750c41975209462fa5",
+      "prompt": "Use case: stylized-concept. ONE monochrome armor stat pictogram for a medieval fantasy RPG character sheet. Soft hand-inked medieval handbook woodcut style, organic rounded silhouette, gently imperfect flowing curves, bold white masses and few broad black cuts. Match a family of softly rounded heart and hand-drawn medieval tunic figure icons. Feels like equipment from an old-school fantasy RPG inventory. Not modern signage, not corporate vector, not hard geometric logo, not sci-fi. White ink on uniform completely opaque black square background. No gray, gradients, lighting, noise, shading, small decorations, letters, numbers, enclosing frame or badge. One centered compact object with 15% padding, easy to recognize at 32 pixels. Subject: a stout medieval knight's closed helmet in gentle three-quarter view, rounded domed crown, broad curved cheek plates, one wide black horizontal visor slit and one simple broad black seam. Rounded silhouette, short flared neck guard. No feathers, horns, crest, face, neck, weapons, rivets or tiny ventilation holes. Soft illustrated armor emblem, not realistic render."
+    }
+  ]
+}

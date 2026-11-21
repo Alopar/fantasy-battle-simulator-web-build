@@ -42,7 +42,7 @@ export function createTrails(flights) {
 	const group = new THREE.Group();
 	group.add(mesh);
 
-	const rgb = new THREE.Color(trail.color);
+	const palette = createTrailPalette(trail, perTrail);
 	const halfWidth = trail.width / 2;
 	const opacity = trail.opacity;
 
@@ -57,7 +57,8 @@ export function createTrails(flights) {
 
 	let vertex = 0;
 	/** Записывает вершину ленты: позиция и альфа, цвет общий для ленты. */
-	const put = (x, y, z, alpha) => {
+	const put = (x, y, z, alpha, point) => {
+		const rgb = palette[point];
 		const v3 = vertex * 3;
 		const v4 = vertex * 4;
 		positions[v3] = x;
@@ -116,12 +117,12 @@ export function createTrails(flights) {
 			const a0 = opacity * buffer.weights[first + j];
 			const a1 = opacity * buffer.weights[first + j + 1];
 			// Два треугольника: (L0, R0, L1) и (R0, R1, L1).
-			put(leftEdge[k0], leftEdge[k0 + 1], leftEdge[k0 + 2], a0);
-			put(rightEdge[k0], rightEdge[k0 + 1], rightEdge[k0 + 2], a0);
-			put(leftEdge[k1], leftEdge[k1 + 1], leftEdge[k1 + 2], a1);
-			put(rightEdge[k0], rightEdge[k0 + 1], rightEdge[k0 + 2], a0);
-			put(rightEdge[k1], rightEdge[k1 + 1], rightEdge[k1 + 2], a1);
-			put(leftEdge[k1], leftEdge[k1 + 1], leftEdge[k1 + 2], a1);
+			put(leftEdge[k0], leftEdge[k0 + 1], leftEdge[k0 + 2], a0, j);
+			put(rightEdge[k0], rightEdge[k0 + 1], rightEdge[k0 + 2], a0, j);
+			put(leftEdge[k1], leftEdge[k1 + 1], leftEdge[k1 + 2], a1, j + 1);
+			put(rightEdge[k0], rightEdge[k0 + 1], rightEdge[k0 + 2], a0, j);
+			put(rightEdge[k1], rightEdge[k1 + 1], rightEdge[k1 + 2], a1, j + 1);
+			put(leftEdge[k1], leftEdge[k1 + 1], leftEdge[k1 + 2], a1, j + 1);
 		}
 	};
 
@@ -154,4 +155,18 @@ export function createTrails(flights) {
 	};
 
 	return { group, update, dispose };
+}
+
+/** Colors in linear render space; legacy single-color trails keep the same color. */
+export function createTrailPalette(trail, count) {
+	const stops = (trail.colorStops?.length ? trail.colorStops : [{at:0,color:trail.color}])
+		.map(stop => ({at:stop.at,color:new THREE.Color(stop.color)})).sort((a,b)=>a.at-b.at);
+	return Array.from({length:count},(_,i)=>{
+		const weight = count > 1 ? i/(count-1) : 0;
+		let right = stops.findIndex(stop=>stop.at>=weight);
+		if(right<0)return stops[stops.length-1].color.clone();
+		if(right===0)return stops[0].color.clone();
+		const a=stops[right-1],b=stops[right];
+		return a.color.clone().lerp(b.color,(weight-a.at)/(b.at-a.at));
+	});
 }

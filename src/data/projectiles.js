@@ -1,3 +1,5 @@
+import { SHAPE_SMOKE, SHAPE_WISP, SHAPE_CHIP } from './vfx.js';
+
 /**
  * Снаряды (стрелы). Чистые данные, без логики.
  *
@@ -22,6 +24,7 @@
  * @property {number} width Ширина у головы, в клетках.
  * @property {number} opacity Непрозрачность у головы, 0..1.
  * @property {number} color Цвет 0xRRGGBB.
+ * @property {{at:number,color:number}[]} [colorStops] Градиент: 0 — конец хвоста, 1 — голова.
  */
 
 /**
@@ -45,6 +48,31 @@ export const ARROW_EFFECTS = {
  * Длина модели стрелы в мировых единицах: древко и наконечник (см. ui/projectiles.js). Хвост стрелы
  * лежит на столько позади точки наконечника, если считать вдоль направления полёта. След идёт от хвоста.
  */
+export const FIRE_ARROW_EFFECTS = {
+	trail: { ...ARROW_EFFECTS.trail, color: 0x100e0d, width: 0.10, opacity: 0.8 },
+	particles: [{
+		shape: SHAPE_SMOKE, interval: 0.12, count: 1, life: 3.6,
+		speed: [0.015, 0.06], lift: [0.06, 0.13], gravity: 0,
+		size: [0.10, 0.17], colors: [0x0b0b0c, 0x141213, 0x201b19], grow: true,
+	}],
+};
+/** Fireballs keep their existing luminous trail. */
+export const FIREBALL_EFFECTS = {
+	trail: {
+		...ARROW_EFFECTS.trail, color: 0xff6b13, width: 0.085, opacity: 0.9,
+		// Positions run from the tail (0) to the projectile head (1).
+		colorStops: [{ at: 0, color: 0xff4810 }, { at: 0.55, color: 0xffa32d }, { at: 1, color: 0xfff9e9 }],
+	},
+	particles: [{
+		shape: SHAPE_WISP, interval: 0.035, count: 1, life: 2.0,
+		speed: [0.02, 0.07], lift: [0.04, 0.12], gravity: 0,
+		size: [0.07, 0.13], colors: [0xff5512, 0xff8622, 0xffbf48], grow: true,
+	}, {
+		shape: SHAPE_CHIP, interval: 0.055, count: 2, life: 1.4,
+		speed: [0.07, 0.24], lift: [-0.08, 0.18], gravity: 0,
+		size: [0.006, 0.013], colors: [0xffffff, 0xfffae4, 0xffe9a6, 0xff861f], grow: false,
+	}],
+};
 export const ARROW_LENGTH = 0.37;
 
 /** Сколько клеток стрела пролетает за один тик. Тик длится 0,5 с, поэтому 8 клеток за тик — как 4 при тике 0,25 с. */

@@ -1,0 +1,92 @@
+{
+	"weaponTypes": [
+		{
+			"id": "sword",
+			"name": {
+				"ru": "Меч",
+				"en": "Sword"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/sword.png"
+		},
+		{
+			"id": "knife",
+			"name": {
+				"ru": "Нож",
+				"en": "Knife"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/knife.png"
+		},
+		{
+			"id": "club",
+			"name": {
+				"ru": "Дубина",
+				"en": "Club"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/club.png"
+		},
+		{
+			"id": "hammer",
+			"name": {
+				"ru": "Молот",
+				"en": "Hammer"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/hammer.png"
+		},
+		{
+			"id": "claws",
+			"name": {
+				"ru": "Когти",
+				"en": "Claws"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/claws.png"
+		},
+		{
+			"id": "bite",
+			"name": {
+				"ru": "Укус",
+				"en": "Bite"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/bite.png"
+		},
+		{
+			"id": "breath",
+			"name": {
+				"ru": "Дыхание",
+				"en": "Breath"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/breath.png"
+		},
+		{
+			"id": "bow",
+			"name": {
+				"ru": "Лук",
+				"en": "Bow"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/bow.png"
+		},
+		{
+			"id": "spear",
+			"name": {
+				"ru": "Копьё",
+				"en": "Spear"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/spear.png"
+		},
+		{
+			"id": "axe",
+			"name": {
+				"ru": "Топор",
+				"en": "Axe"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/axe.png"
+		},
+		{
+			"id": "fist",
+			"name": {
+				"ru": "Кулак",
+				"en": "Fist"
+			},
+			"icon": "assets/ui/weapon-pictograms/active/fist.png"
+		}
+	]
+}

@@ -145,7 +145,7 @@ export function applyTranslations(root) {
 	});
 	root.querySelectorAll('[data-i18n-title]').forEach((el) => {
 		const key = el.getAttribute('data-i18n-title');
-		if (key) el.setAttribute('title', t(key));
+		if (key) el.setAttribute('data-tooltip', t(key));
 	});
 }
 

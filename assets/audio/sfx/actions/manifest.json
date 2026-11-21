@@ -1,0 +1,349 @@
+{
+  "provider": "ElevenLabs",
+  "model": "eleven_text_to_sound_v3",
+  "generated": "2026-11-05T21:08:16.386Z",
+  "files": [
+    {
+      "file": "magic_arrows_000.ogg",
+      "prompt": "A mage releases one volley of three small flaming magic arrows: a tight flickering spark then a quick layered fiery fsh-fsh-fsh whoosh. Compact, airy, no bowstring, no explosion, no voice. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_arrows_001.ogg",
+      "prompt": "A mage releases one volley of three small flaming magic arrows: a tight flickering spark then a quick layered fiery fsh-fsh-fsh whoosh. Compact, airy, no bowstring, no explosion, no voice. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_arrows_002.ogg",
+      "prompt": "A mage releases one volley of three small flaming magic arrows: a tight flickering spark then a quick layered fiery fsh-fsh-fsh whoosh. Compact, airy, no bowstring, no explosion, no voice. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_arrow_hit_000.ogg",
+      "prompt": "One small flaming magical arrow hits and extinguishes: a tiny fiery tick, brief soft flame puff and a few dry sparks. Short, restrained, no large blast or bass boom. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.7
+    },
+    {
+      "file": "magic_arrow_hit_001.ogg",
+      "prompt": "One small flaming magical arrow hits and extinguishes: a tiny fiery tick, brief soft flame puff and a few dry sparks. Short, restrained, no large blast or bass boom. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.7
+    },
+    {
+      "file": "magic_arrow_hit_002.ogg",
+      "prompt": "One small flaming magical arrow hits and extinguishes: a tiny fiery tick, brief soft flame puff and a few dry sparks. Short, restrained, no large blast or bass boom. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.7
+    },
+    {
+      "file": "magic_ignite_000.ogg",
+      "prompt": "A small magical flame suddenly ignites on a target: a crisp fwoof followed by a brief close crackle. Distinct ignition, restrained, no explosion, no scream, no bass. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_ignite_001.ogg",
+      "prompt": "A small magical flame suddenly ignites on a target: a crisp fwoof followed by a brief close crackle. Distinct ignition, restrained, no explosion, no scream, no bass. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_ignite_002.ogg",
+      "prompt": "A small magical flame suddenly ignites on a target: a crisp fwoof followed by a brief close crackle. Distinct ignition, restrained, no explosion, no scream, no bass. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "magic_fireball_000.ogg",
+      "prompt": "One fantasy mage conjures and launches a fireball: a short rising swirl of flame then a focused rushing fiery whoosh. No impact or explosion yet, no voice, no cinematic bass. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_fireball_001.ogg",
+      "prompt": "One fantasy mage conjures and launches a fireball: a short rising swirl of flame then a focused rushing fiery whoosh. No impact or explosion yet, no voice, no cinematic bass. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_fireball_002.ogg",
+      "prompt": "One fantasy mage conjures and launches a fireball: a short rising swirl of flame then a focused rushing fiery whoosh. No impact or explosion yet, no voice, no cinematic bass. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_explosion_000.ogg",
+      "prompt": "One compact fantasy fireball bursts on impact: a punchy fiery fwoom, expanding flame and short crackling decay. Medium light game effect, no deafening boom, no sub bass, no debris avalanche. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.2
+    },
+    {
+      "file": "magic_explosion_001.ogg",
+      "prompt": "One compact fantasy fireball bursts on impact: a punchy fiery fwoom, expanding flame and short crackling decay. Medium light game effect, no deafening boom, no sub bass, no debris avalanche. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.2
+    },
+    {
+      "file": "magic_explosion_002.ogg",
+      "prompt": "One compact fantasy fireball bursts on impact: a punchy fiery fwoom, expanding flame and short crackling decay. Medium light game effect, no deafening boom, no sub bass, no debris avalanche. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.2
+    },
+    {
+      "file": "magic_buff_000.ogg",
+      "prompt": "A protective magical ward settles around an ally: a soft warm shimmering chime, brief rising harmonic sparkle and gentle airy seal. Elegant restrained fantasy spell, not music, no voice, no impact. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_buff_001.ogg",
+      "prompt": "A protective magical ward settles around an ally: a soft warm shimmering chime, brief rising harmonic sparkle and gentle airy seal. Elegant restrained fantasy spell, not music, no voice, no impact. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_buff_002.ogg",
+      "prompt": "A protective magical ward settles around an ally: a soft warm shimmering chime, brief rising harmonic sparkle and gentle airy seal. Elegant restrained fantasy spell, not music, no voice, no impact. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1
+    },
+    {
+      "file": "magic_summon_000.ogg",
+      "prompt": "A fire elemental is summoned: a brief swirling magical portal, rising airy flame and a soft resonant pulse as the creature materializes. Restrained fantasy game sound, no roar, no explosion, no music. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "magic_summon_001.ogg",
+      "prompt": "A fire elemental is summoned: a brief swirling magical portal, rising airy flame and a soft resonant pulse as the creature materializes. Restrained fantasy game sound, no roar, no explosion, no music. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "magic_summon_002.ogg",
+      "prompt": "A fire elemental is summoned: a brief swirling magical portal, rising airy flame and a soft resonant pulse as the creature materializes. Restrained fantasy game sound, no roar, no explosion, no music. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "fire_storm_000.ogg",
+      "prompt": "One wave of a magical fire storm sweeping across a battlefield: broad rolling fiery wind, fine crackling embers and a fading turbulent rush. Wide atmospheric effect, no voices, no music, no thunder or bass boom. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.5
+    },
+    {
+      "file": "fire_storm_001.ogg",
+      "prompt": "One wave of a magical fire storm sweeping across a battlefield: broad rolling fiery wind, fine crackling embers and a fading turbulent rush. Wide atmospheric effect, no voices, no music, no thunder or bass boom. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.5
+    },
+    {
+      "file": "fire_storm_002.ogg",
+      "prompt": "One wave of a magical fire storm sweeping across a battlefield: broad rolling fiery wind, fine crackling embers and a fading turbulent rush. Wide atmospheric effect, no voices, no music, no thunder or bass boom. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.5
+    },
+    {
+      "file": "breath_000.ogg",
+      "prompt": "One wyrm poison breath: a throaty intake then a forceful airy hhhshaaa hiss with turbulent vapor, fading to a raspy exhale. Organic and restrained. No fire, explosion, booming bass or scream. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "breath_001.ogg",
+      "prompt": "One wyrm poison breath: a throaty intake then a forceful airy hhhshaaa hiss with turbulent vapor, fading to a raspy exhale. Organic and restrained. No fire, explosion, booming bass or scream. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "breath_002.ogg",
+      "prompt": "One wyrm poison breath: a throaty intake then a forceful airy hhhshaaa hiss with turbulent vapor, fading to a raspy exhale. Organic and restrained. No fire, explosion, booming bass or scream. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "breath_003.ogg",
+      "prompt": "One wyrm poison breath: a throaty intake then a forceful airy hhhshaaa hiss with turbulent vapor, fading to a raspy exhale. Organic and restrained. No fire, explosion, booming bass or scream. Variation: smooth airy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "bow_000.ogg",
+      "prompt": "One unmistakable medieval bowstring release: a crisp taut TWANG, short woody elastic string vibration, then a tiny sharp fthip. Strong clear initial pluck. No arrow flight, impact, metal ring, voice or bass boom. Variation: bright taut string snap. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5,
+      "generated": "2026-11-05T20:50:30.512Z"
+    },
+    {
+      "file": "bow_001.ogg",
+      "prompt": "One unmistakable medieval bowstring release: a crisp taut TWANG, short woody elastic string vibration, then a tiny sharp fthip. Strong clear initial pluck. No arrow flight, impact, metal ring, voice or bass boom. Variation: lower woody string twang. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5,
+      "generated": "2026-11-05T20:50:32.001Z"
+    },
+    {
+      "file": "bow_002.ogg",
+      "prompt": "One unmistakable medieval bowstring release: a crisp taut TWANG, short woody elastic string vibration, then a tiny sharp fthip. Strong clear initial pluck. No arrow flight, impact, metal ring, voice or bass boom. Variation: sharp dry pluck with a short string buzz. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5,
+      "generated": "2026-11-05T20:50:33.708Z"
+    },
+    {
+      "file": "bow_003.ogg",
+      "prompt": "One unmistakable medieval bowstring release: a crisp taut TWANG, short woody elastic string vibration, then a tiny sharp fthip. Strong clear initial pluck. No arrow flight, impact, metal ring, voice or bass boom. Variation: rounded elastic twang, crisp attack. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5,
+      "generated": "2026-11-05T20:50:36.065Z"
+    },
+    {
+      "file": "arrow_hit_000.ogg",
+      "prompt": "One small arrow embedding into a padded wooden target, short muted tik-thup with a tiny dry shaft vibration. Light and compact, no heavy blow, no metal clang, no gore, no voice. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "arrow_hit_001.ogg",
+      "prompt": "One small arrow embedding into a padded wooden target, short muted tik-thup with a tiny dry shaft vibration. Light and compact, no heavy blow, no metal clang, no gore, no voice. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "arrow_hit_002.ogg",
+      "prompt": "One small arrow embedding into a padded wooden target, short muted tik-thup with a tiny dry shaft vibration. Light and compact, no heavy blow, no metal clang, no gore, no voice. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "arrow_ground_000.ogg",
+      "prompt": "One arrow landing and sticking into soft earth, tiny dry sift and soft short tup with a faint woody shaft tremble. Very light natural sound, no heavy impact, no bass, no metal. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "arrow_ground_001.ogg",
+      "prompt": "One arrow landing and sticking into soft earth, tiny dry sift and soft short tup with a faint woody shaft tremble. Very light natural sound, no heavy impact, no bass, no metal. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "arrow_ground_002.ogg",
+      "prompt": "One arrow landing and sticking into soft earth, tiny dry sift and soft short tup with a faint woody shaft tremble. Very light natural sound, no heavy impact, no bass, no metal. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "swing_000.ogg",
+      "prompt": "A single light fast medieval weapon swing through air, soft shuh or woof swish, airy and restrained, no contact, no impact, no metallic clang, no bass thump. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "swing_001.ogg",
+      "prompt": "A single light fast medieval weapon swing through air, soft shuh or woof swish, airy and restrained, no contact, no impact, no metallic clang, no bass thump. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "swing_002.ogg",
+      "prompt": "A single light fast medieval weapon swing through air, soft shuh or woof swish, airy and restrained, no contact, no impact, no metallic clang, no bass thump. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "swing_003.ogg",
+      "prompt": "A single light fast medieval weapon swing through air, soft shuh or woof swish, airy and restrained, no contact, no impact, no metallic clang, no bass thump. Variation: smooth airy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "swing_004.ogg",
+      "prompt": "A single light fast medieval weapon swing through air, soft shuh or woof swish, airy and restrained, no contact, no impact, no metallic clang, no bass thump. Variation: slightly lower airy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "bite_000.ogg",
+      "prompt": "A creature making one short guttural breathy hawf as it lunges to bite, throaty exhalation, organic animal vocal effort, not spoken words. No teeth clacking, no jaw snapping, no crunch, no impact. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "bite_001.ogg",
+      "prompt": "A creature making one short guttural breathy hawf as it lunges to bite, throaty exhalation, organic animal vocal effort, not spoken words. No teeth clacking, no jaw snapping, no crunch, no impact. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "bite_002.ogg",
+      "prompt": "A creature making one short guttural breathy hawf as it lunges to bite, throaty exhalation, organic animal vocal effort, not spoken words. No teeth clacking, no jaw snapping, no crunch, no impact. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "claw_000.ogg",
+      "prompt": "One fast claw swipe through air, three thin airy slicing wisps tightly together as one gesture, light feral swish, no contact, no scrape on metal, no impact. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "claw_001.ogg",
+      "prompt": "One fast claw swipe through air, three thin airy slicing wisps tightly together as one gesture, light feral swish, no contact, no scrape on metal, no impact. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "claw_002.ogg",
+      "prompt": "One fast claw swipe through air, three thin airy slicing wisps tightly together as one gesture, light feral swish, no contact, no scrape on metal, no impact. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.5
+    },
+    {
+      "file": "death_human_000.ogg",
+      "prompt": "One brief human male death cry for a fantasy strategy game, restrained abrupt ah or ugh gasp and breath fading out. No words, no prolonged screaming, no impact or falling body sound. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_human_001.ogg",
+      "prompt": "One brief human male death cry for a fantasy strategy game, restrained abrupt ah or ugh gasp and breath fading out. No words, no prolonged screaming, no impact or falling body sound. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_human_002.ogg",
+      "prompt": "One brief human male death cry for a fantasy strategy game, restrained abrupt ah or ugh gasp and breath fading out. No words, no prolonged screaming, no impact or falling body sound. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_bone_000.ogg",
+      "prompt": "One skeleton collapsing into a small heap of loose dry bones, brief light irregular bone rattle and scatter, brittle hollow clatter, quick decay. No voice, no metal, no explosive bass. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_bone_001.ogg",
+      "prompt": "One skeleton collapsing into a small heap of loose dry bones, brief light irregular bone rattle and scatter, brittle hollow clatter, quick decay. No voice, no metal, no explosive bass. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_bone_002.ogg",
+      "prompt": "One skeleton collapsing into a small heap of loose dry bones, brief light irregular bone rattle and scatter, brittle hollow clatter, quick decay. No voice, no metal, no explosive bass. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_zombie_000.ogg",
+      "prompt": "One undead zombie death, short wet squelch and soft sloppy fleshy splat, subtle chomp-shmuck texture, subdued and compact. No scream, no explosion, no bass boom. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_zombie_001.ogg",
+      "prompt": "One undead zombie death, short wet squelch and soft sloppy fleshy splat, subtle chomp-shmuck texture, subdued and compact. No scream, no explosion, no bass boom. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_zombie_002.ogg",
+      "prompt": "One undead zombie death, short wet squelch and soft sloppy fleshy splat, subtle chomp-shmuck texture, subdued and compact. No scream, no explosion, no bass boom. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 0.8
+    },
+    {
+      "file": "death_wyrm_000.ogg",
+      "prompt": "One large dying wyrm monster, brief low raspy throaty growl breaking into a breathy death rattle and exhale, organic exhausted creature. No epic roar, no impact, no cinematic bass, no reverb. Variation: soft and quick. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "death_wyrm_001.ogg",
+      "prompt": "One large dying wyrm monster, brief low raspy throaty growl breaking into a breathy death rattle and exhale, organic exhausted creature. No epic roar, no impact, no cinematic bass, no reverb. Variation: slightly rougher breathy texture. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "death_wyrm_002.ogg",
+      "prompt": "One large dying wyrm monster, brief low raspy throaty growl breaking into a breathy death rattle and exhale, organic exhausted creature. No epic roar, no impact, no cinematic bass, no reverb. Variation: shorter sharper articulation. Exactly one isolated game sound starting immediately, dry close studio recording, quick decay to silence, no background, no music, no reverb, no additional events.",
+      "duration": 1.4
+    },
+    {
+      "file": "arrow_flyby_000.ogg",
+      "prompt": "One cinematic arrow pass: a single tight rounded FWOOMPH of displaced air, fast attack and very short smooth decay. Weighty warm low-mid air body, a clean focused fuh, no tonal whistle, no squeal, no hiss, no static, no sustained wind, no impact, no explosion, no bass boom, no voice. Dry isolated studio effect, starts immediately, exactly one gesture.",
+      "duration": 0.5,
+      "generated": "2026-11-05T21:08:18.616Z"
+    },
+    {
+      "file": "arrow_landing_000.ogg",
+      "derivedFrom": [
+        "arrow_flyby_000.ogg",
+        "arrow_hit_000.ogg"
+      ],
+      "composition": "Rounded fuh, then shared impact immediately after its decay",
+      "generated": "2026-11-05T21:13:56.588Z"
+    },
+    {
+      "file": "arrow_landing_001.ogg",
+      "derivedFrom": [
+        "arrow_flyby_000.ogg",
+        "arrow_hit_001.ogg"
+      ],
+      "composition": "Rounded fuh, then shared impact immediately after its decay",
+      "generated": "2026-11-05T21:13:56.650Z"
+    },
+    {
+      "file": "arrow_landing_002.ogg",
+      "derivedFrom": [
+        "arrow_flyby_000.ogg",
+        "arrow_hit_002.ogg"
+      ],
+      "composition": "Rounded fuh, then shared impact immediately after its decay",
+      "generated": "2026-11-05T21:13:56.708Z"
+    }
+  ]
+}

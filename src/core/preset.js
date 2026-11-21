@@ -7,10 +7,9 @@
  * левая половина поля — атакующие (сторона 0), правая — защищающиеся (сторона 1).
  * Если ширина нечётная, средняя колонка нейтральная: туда ничего не ставится.
  *
- * В файлы и localStorage пресет уходит строкой: один символ на клетку, см. code в config/presets.json.
+ * Временные клеточные схемы используются тестами и замерами. Армии сохраняются в army.js.
  */
 
-import { presetCode } from '../data/presets.js';
 import { footprintOf, UNIT_TYPE_LIST } from '../data/units.js';
 import { TREE_DENSITY_DEFAULT, TREE_DENSITY_MAX } from '../data/trees.js';
 import { sideRole, t } from '../i18n/index.js';
@@ -21,11 +20,13 @@ export const MIN_WIDTH = 8;
 export const MAX_WIDTH = 200;
 export const MIN_HEIGHT = 6;
 export const MAX_HEIGHT = 100;
+/** Fixed dimensions for all playable army battles. */
+export const BATTLE_WIDTH = 200;
+export const BATTLE_HEIGHT = 100;
 export const MAX_NAME_LENGTH = 60;
 /** Значение пустой клетки. */
 export const CELL_EMPTY = 0;
 /** Символ пустой клетки в строковом виде пресета. */
-const EMPTY_CHAR = '.';
 
 /**
  * @typedef {object} Preset
@@ -70,7 +71,7 @@ export function sideOfColumn(x, width) {
  * @returns {string | null} Текст ошибки или null.
  */
 export function treeDensityError(density) {
-	if (!Number.isInteger(density) || density < 0 || density > TREE_DENSITY_MAX) {
+	if (!Number.isFinite(density) || density < 0 || density > TREE_DENSITY_MAX) {
 		return t('error.trees', { max: TREE_DENSITY_MAX });
 	}
 	return null;
@@ -134,10 +135,10 @@ export function typeIdOfCellValue(value) {
 
 /**
  * Новый пустой пресет.
- * @param {{id: string, name: string, width: number, height: number, treeDensity?: number}} options
+ * @param {{id: string, name: string, width?: number, height?: number, treeDensity?: number}} options
  * @returns {Preset}
  */
-export function createPreset({ id, name, width, height, treeDensity = TREE_DENSITY_DEFAULT }) {
+export function createPreset({ id, name, width = BATTLE_WIDTH, height = BATTLE_HEIGHT, treeDensity = TREE_DENSITY_DEFAULT }) {
 	return { id, name, width, height, treeDensity, cells: new Uint8Array(width * height) };
 }
 
@@ -148,6 +149,7 @@ export function createPreset({ id, name, width, height, treeDensity = TREE_DENSI
  */
 export function presetSideCounts(preset) {
 	const counts = [0, 0];
+	if (preset.units) { for (const u of preset.units) counts[u.side]++; return counts; }
 	for (let i = 0; i < preset.cells.length; i++) {
 		// Части квадрата не считаются: гигант или титан считается один раз, по якорю.
 		if (preset.cells[i] === CELL_EMPTY || isPartValue(preset.cells[i])) continue;
@@ -182,6 +184,7 @@ export function presetBattleError(preset) {
  * @returns {BattleSetup}
  */
 export function presetToBattleSetup(preset) {
+	if (preset.units) return {width:preset.width,height:preset.height,treeDensity:preset.treeDensity,units:structuredClone(preset.units),squads:structuredClone(preset.squads),battlePlans:structuredClone(preset.battlePlans)};
 	const { width, height, cells, treeDensity } = preset;
 	/** @type {BattleSetup['units']} */
 	const units = [];
@@ -193,73 +196,6 @@ export function presetToBattleSetup(preset) {
 		units.push({ side, type: UNIT_TYPE_LIST[value - 1].id, cell });
 	}
 	return { width, height, units, treeDensity };
-}
-
-/**
- * Пресет в вид для JSON: строка из символов по одному на клетку.
- * @param {Preset} preset
- * @returns {{id: string, name: string, width: number, height: number, treeDensity: number, cells: string}}
- */
-export function presetToJson(preset) {
-	let cells = '';
-	for (let i = 0; i < preset.cells.length; i++) {
-		const value = preset.cells[i];
-		if (value === CELL_EMPTY) cells += EMPTY_CHAR;
-		// Часть квадрата пишется заглавной буквой кода типа: по ней при разборе видно, что клетка принадлежит гиганту или титану.
-		else if (isPartValue(value)) cells += presetCode(typeIndexOfValue(value)).toUpperCase();
-		else cells += presetCode(value - 1);
-	}
-	return {
-		id: preset.id,
-		name: preset.name,
-		width: preset.width,
-		height: preset.height,
-		treeDensity: preset.treeDensity,
-		cells,
-	};
-}
-
-/**
- * Разбирает пресет из JSON. Некорректные данные не чинит, а возвращает null.
- * Пресеты без плотности деревьев (сохранённые до появления деревьев) получают значение по умолчанию.
- * @param {unknown} value
- * @returns {Preset | null}
- */
-export function presetFromJson(value) {
-	if (!value || typeof value !== 'object') return null;
-	const { id, name, width, height, cells, treeDensity } = /** @type {Record<string, unknown>} */ (value);
-	if (typeof id !== 'string' || id === '') return null;
-	if (typeof name !== 'string') return null;
-	if (typeof width !== 'number' || typeof height !== 'number') return null;
-	if (sizeError(width, height) !== null) return null;
-	if (typeof cells !== 'string' || cells.length !== width * height) return null;
-	const density = treeDensity === undefined ? TREE_DENSITY_DEFAULT : treeDensity;
-	if (typeof density !== 'number' || treeDensityError(density) !== null) return null;
-
-	const result = createPreset({ id, name: name.slice(0, MAX_NAME_LENGTH), width, height, treeDensity: density });
-	// Archived types remain decodable even though they are no longer placement brushes.
-	const presetTypes = UNIT_TYPE_LIST.map((_, index) => index).filter((index) => !UNIT_TYPE_LIST[index].neutral);
-	for (let i = 0; i < cells.length; i++) {
-		const char = cells[i];
-		if (char === EMPTY_CHAR) continue;
-		// Нейтральные объекты (деревья) в пресетах не хранятся: их ставит генератор боя.
-		const index = presetTypes.find((typeIndex) => presetCode(typeIndex) === char);
-		if (index !== undefined) {
-			result.cells[i] = index + 1;
-			continue;
-		}
-		// Часть квадрата: заглавная буква кода типа с footprint больше 1 (гигант или титан).
-		const giant = presetTypes.find(
-			(typeIndex) => footprintOf(UNIT_TYPE_LIST[typeIndex]) > 1 && presetCode(typeIndex).toUpperCase() === char,
-		);
-		if (giant === undefined) return null;
-		result.cells[i] = partValueOfType(giant);
-	}
-	// Колонка на нейтральной линии не может содержать юнита.
-	clearNeutralColumn(result.cells, width, height);
-	// Части без якоря и квадраты, которые не встают на поле, сбрасываются.
-	settleGiants(result.cells, width, height);
-	return result;
 }
 
 /**
@@ -394,15 +330,15 @@ export function createDefaultPreset(id) {
 
 /**
  * Пресет для замера: по perSide юнитов на каждой стороне, воины против скелетов.
- * Колонки заполняются от линии фронта, высота поля 80. Деревьев нет, чтобы замер сравнивался с прошлыми.
+ * Колонки заполняются от линии фронта, поле 200×100. Деревьев нет, чтобы замер сравнивался с прошлыми.
  * @param {number} perSide
  * @param {string} id
  * @returns {Preset}
  */
 export function createBenchPreset(perSide, id) {
-	const height = 80;
-	const half = Math.ceil(perSide / height);
-	const width = half * 2;
+	const height = BATTLE_HEIGHT;
+	const half = BATTLE_WIDTH / 2;
+	const width = BATTLE_WIDTH;
 	const preset = createPreset({ id, name: `Замер ${perSide}`, width, height, treeDensity: 0 });
 	const warrior = cellValueOfType('warrior');
 	const skeleton = cellValueOfType('skeleton');

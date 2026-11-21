@@ -4,7 +4,8 @@
 
 import { bindLocale } from '../i18n/index.js';
 import { createStarfield } from './starfield.js';
-import { mountToolkit } from './toolkit/index.js';
+import { mountToolkit, createComponent } from './toolkit/index.js';
+import { bindFullscreen } from './fullscreen.js';
 import { openSettings } from './settings.js';
 
 /**
@@ -26,7 +27,12 @@ export function createStartScreen(container, options) {
 				<button type="button" class="k-btn start-begin" data-k-id="button" data-k-variant="border-016" data-i18n="start.begin"></button>
 				<button type="button" class="k-btn start-settings" data-k-id="button" data-k-variant="border-016" data-i18n="start.settings"></button>
 			</div>
-		</div>`;
+		</div>
+		<div data-fullscreen-slot></div>
+		<p class="start-fullscreen-error" data-fullscreen-error role="status" hidden></p>`;
+	const fullscreenFragment = createComponent('icon-button');
+	fullscreenFragment.querySelector('button').classList.add('start-fullscreen');
+	root.querySelector('[data-fullscreen-slot]').replaceWith(fullscreenFragment);
 	container.appendChild(root);
 	const toolkit = mountToolkit(root);
 	const stars = createStarfield(root.querySelector('.start-stars'));
@@ -36,7 +42,10 @@ export function createStartScreen(container, options) {
 	/** @type {{dispose: () => void} | null} */
 	let settings = null;
 
-	const unsubscribe = bindLocale(root);
+	const fullscreen = bindFullscreen(root.querySelector('.start-fullscreen'), {
+		errorElement: root.querySelector('[data-fullscreen-error]'),
+	});
+	const unsubscribe = bindLocale(root, fullscreen.refresh);
 
 	const onBegin = () => onStart();
 	const onSettings = () => {
@@ -56,6 +65,7 @@ export function createStartScreen(container, options) {
 			settings?.dispose();
 			settings = null;
 			unsubscribe();
+			fullscreen.dispose();
 			toolkit.dispose();
 			stars.dispose();
 			begin.removeEventListener('click', onBegin);

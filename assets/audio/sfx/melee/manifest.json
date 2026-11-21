@@ -1,0 +1,88 @@
+{
+  "provider": "ElevenLabs",
+  "model": "eleven_text_to_sound_v3",
+  "generated": "2026-11-05T18:29:48.229Z",
+  "durationSeconds": 1,
+  "files": [
+    {
+      "file": "metal_000.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A sword strikes steel armor: sharp metallic clank, short bright ring, solid impact. Variation: tight and crisp. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "metal_001.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A sword strikes steel armor: sharp metallic clank, short bright ring, solid impact. Variation: slightly rougher and lower. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "metal_002.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A sword strikes steel armor: sharp metallic clank, short bright ring, solid impact. Variation: sharp initial attack, muted tail. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "metal_003.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A sword strikes steel armor: sharp metallic clank, short bright ring, solid impact. Variation: dense and punchy. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "metal_004.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A sword strikes steel armor: sharp metallic clank, short bright ring, solid impact. Variation: slightly brighter, short decay. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "wood_000.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A weapon strikes a wooden shield: dry woody crack, solid hollow knock, tiny splinters. No metallic ring. Variation: tight and crisp. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "wood_001.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A weapon strikes a wooden shield: dry woody crack, solid hollow knock, tiny splinters. No metallic ring. Variation: slightly rougher and lower. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "wood_002.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A weapon strikes a wooden shield: dry woody crack, solid hollow knock, tiny splinters. No metallic ring. Variation: sharp initial attack, muted tail. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "wood_003.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A weapon strikes a wooden shield: dry woody crack, solid hollow knock, tiny splinters. No metallic ring. Variation: dense and punchy. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "wood_004.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A weapon strikes a wooden shield: dry woody crack, solid hollow knock, tiny splinters. No metallic ring. Variation: slightly brighter, short decay. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "body_000.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A medieval weapon hits a padded fleshy body: tight meaty thwack, subtle cloth crunch. No voice, no metal ring, no exaggerated gore. Variation: tight and crisp. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "body_001.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A medieval weapon hits a padded fleshy body: tight meaty thwack, subtle cloth crunch. No voice, no metal ring, no exaggerated gore. Variation: slightly rougher and lower. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "body_002.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A medieval weapon hits a padded fleshy body: tight meaty thwack, subtle cloth crunch. No voice, no metal ring, no exaggerated gore. Variation: sharp initial attack, muted tail. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "body_003.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A medieval weapon hits a padded fleshy body: tight meaty thwack, subtle cloth crunch. No voice, no metal ring, no exaggerated gore. Variation: dense and punchy. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "body_004.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A medieval weapon hits a padded fleshy body: tight meaty thwack, subtle cloth crunch. No voice, no metal ring, no exaggerated gore. Variation: slightly brighter, short decay. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "heavy_000.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A giant monster delivers a massive physical blow: deep weighty thud, crunchy impact, brief low body resonance. No explosion, no magical effects. Variation: tight and crisp. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "heavy_001.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A giant monster delivers a massive physical blow: deep weighty thud, crunchy impact, brief low body resonance. No explosion, no magical effects. Variation: slightly rougher and lower. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "heavy_002.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A giant monster delivers a massive physical blow: deep weighty thud, crunchy impact, brief low body resonance. No explosion, no magical effects. Variation: sharp initial attack, muted tail. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "heavy_003.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A giant monster delivers a massive physical blow: deep weighty thud, crunchy impact, brief low body resonance. No explosion, no magical effects. Variation: dense and punchy. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    },
+    {
+      "file": "heavy_004.ogg",
+      "prompt": "One isolated close-miked fantasy game combat impact. A giant monster delivers a massive physical blow: deep weighty thud, crunchy impact, brief low body resonance. No explosion, no magical effects. Variation: slightly brighter, short decay. Exactly one hit at the very beginning, quick natural decay to silence. Dry studio sound, no reverb, no ambience, no music, no speech, no additional hits."
+    }
+  ]
+}

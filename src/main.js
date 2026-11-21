@@ -1,6 +1,8 @@
+import {createNavigationPool} from './core/navigation-pool.js';
+import {createSquadOverlay} from './ui/squadOverlay.js';
 /**
- * Точка входа. Экраны лежат стопкой: стартовый, поверх него подготовка боя,
- * поверх подготовки — редактор или проигрыватель. «Назад» снимает только верхний экран.
+ * Точка входа. Экраны лежат стопкой: стартовый, библиотека армий,
+ * редактор одной армии или подготовка боя из двух армий, затем проигрыватель. «Назад» снимает только верхний экран.
  * Расчёт идёт порциями под окном прогресса, после расчёта открывается проигрыватель в 3D-диораме.
  *
  * Логика симуляции живёт в core/, отрисовка — в ui/, данные — в data/.
@@ -17,10 +19,9 @@ import { initAudio, setMusicScene } from './audio/index.js';
 import { createBattleAudio } from './audio/battle.js';
 import { createDirtTimeline } from './core/dirt.js';
 import { buildFlights, buildImpacts } from './core/vfx.js';
-import { ARROW_EFFECTS } from './data/projectiles.js';
+import { ARROW_EFFECTS, FIRE_ARROW_EFFECTS, FIREBALL_EFFECTS } from './data/projectiles.js';
 import {
 	createBenchPreset,
-	createPreset,
 	presetSideCounts,
 	presetToBattleSetup,
 } from './core/preset.js';
@@ -29,6 +30,7 @@ import { loadPresetConfig } from './data/presets.js';
 import { loadObjectConfig, objectLocaleTables } from './data/objects.js';
 import { loadUnitConfig, unitLocaleTables } from './data/units.js';
 import { createScene, loadSky } from './ui/scene.js';
+import { loadTerrainTextures } from './ui/terrainMaterial.js';
 import { createCorpseSprites, createUnitSprites, loadUnitSprites } from './ui/sprites.js';
 import { loadDecorAssets } from './ui/decorAssets.js';
 import { createLoadingView } from './ui/loading.js';
@@ -36,18 +38,22 @@ import { createUnitShadows } from './ui/shadows.js';
 import { createDirt } from './ui/dirt.js';
 import { createProjectiles, loadProjectileSprites } from './ui/projectiles.js';
 import { createVfx } from './ui/vfx.js';
+import { createBuffParticles } from './ui/buffs.js';
+import { createBurningParticles } from './ui/burning.js';
+import { createBattleGlow } from './ui/glow.js';
+import { createGlobalEffects } from './ui/globalEffects.js';
 import { createTrails } from './ui/trails.js';
 import { createHud } from './ui/hud.js';
 import { createUnitDetails } from './ui/unitDetails.js';
-import { createHealthBars } from './ui/healthBars.js';
 import { lockBrowserGestures } from './ui/inputLock.js';
 import { createMenu } from './ui/menu.js';
+import { createArmy } from './core/army.js';
 import { createStartScreen } from './ui/start.js';
 import { fitStage } from './ui/stage.js';
 import { createEditor } from './ui/editor.js';
 import { createProgressWindow } from './ui/progress.js';
 import { formatDuration } from './ui/format.js';
-import { loadPresets, newPresetId, savePresets } from './ui/storage.js';
+import { loadArmies, loadBattleArmyIds, newArmyId, saveArmies, saveBattleArmyIds } from './ui/storage.js';
 
 const APP_VERSION = '0.2.0';
 
@@ -55,8 +61,6 @@ const APP_VERSION = '0.2.0';
 const CALC_FRAME_BUDGET_MS = 12;
 const MAX_BATCH_TICKS = 1 << 20;
 const DEFAULT_SEED = 1337;
-const NEW_PRESET_WIDTH = 20;
-const NEW_PRESET_HEIGHT = 12;
 
 /** @type {HTMLElement | null} */
 let screen = null;
@@ -74,8 +78,9 @@ const stack = [];
 
 /** @type {import('./core/preset.js').Preset[]} */
 let presets = [];
-/** Выбранный на экране подготовки пресет. */
+/** Выбранная армия в библиотеке. */
 let selectedId = null;
+let selectedArmyIds = [null, null];
 
 /** @param {unknown} error */
 function showError(error) {
@@ -126,7 +131,7 @@ function runBench(setup, seed, perSide) {
 function mountBattle(container, record, options) {
 	const { note, calcMs, onExit } = options;
 	const player = new BattlePlayer(record);
-	const view = createScene(container, { width: record.width, height: record.height }, { seed: record.seed });
+	const view = createScene(container, { width: record.width, height: record.height }, { seed: record.seed, plants: record.plants });
 	const dirt = createDirt(createDirtTimeline(record));
 	view.scene.add(dirt.mesh);
 	view.setDirtTexture(dirt.texture);
@@ -136,14 +141,27 @@ function mountBattle(container, record, options) {
 	view.scene.add(corpses.mesh);
 	const sprites = createUnitSprites(record.unitTypes);
 	view.scene.add(sprites.mesh);
+	const glow = createBattleGlow(record);
+	view.scene.add(glow.group);
+	const burning = createBurningParticles(record.unitTypes.length);
+	view.scene.add(burning.mesh);
+	const buffs = createBuffParticles(record.unitTypes.length);
+	view.scene.add(buffs.mesh);
+	const globalEffects = createGlobalEffects(record, view.scene);
 	const projectiles = createProjectiles(player.frame.projX.length, player.stuck);
 	view.scene.add(projectiles.group);
-	const flights = buildFlights(record, ARROW_EFFECTS);
-	const vfx = createVfx(buildImpacts(record), flights);
+	const flights = buildFlights(record, ARROW_EFFECTS, 0);
+	const fireFlights = buildFlights(record, FIRE_ARROW_EFFECTS, 1);
+	const fireballFlights = buildFlights(record, FIREBALL_EFFECTS, 2);
+	const vfx = createVfx(buildImpacts(record), [flights, fireFlights, fireballFlights]);
 	view.scene.add(vfx.group);
 	const trails = createTrails(flights);
 	view.scene.add(trails.group);
-	const healthBars = createHealthBars(container, record.unitTypes);
+	const fireTrails = createTrails(fireFlights);
+	const fireballTrails = createTrails(fireballFlights);
+	view.scene.add(fireballTrails.group);
+	view.scene.add(fireTrails.group);
+	const squadOverlay=createSquadOverlay(container,record,player,view);
 	const audio = createBattleAudio(record);
 	const unitDetails = createUnitDetails(container, { player, record });
 	const hud = createHud(container, {
@@ -156,6 +174,7 @@ function mountBattle(container, record, options) {
 		onResetView: () => view.resetView(),
 		onToggleGrid: () => view.toggleGrid(),
 		gridVisible: view.gridVisible,
+		onToggleSquads: record.squads?.length ? () => squadOverlay.toggle() : undefined,
 	});
 
 	let last = null;
@@ -170,14 +189,20 @@ function mountBattle(container, record, options) {
 		shadows.update(frame);
 		corpses.update(frame);
 		sprites.update(frame);
+		glow.update(frame, player.time);
+		burning.update(frame, player.time, sprites.mesh);
+		buffs.update(frame, player.time, sprites.mesh);
+		globalEffects.update(player.time, view.camera);
 		projectiles.update(frame);
 		vfx.update(player.time);
 		trails.update(player.time, view.camera);
+		fireTrails.update(player.time, view.camera);
+		fireballTrails.update(player.time, view.camera);
 		hud.update(frame);
 		unitDetails.update(frame);
 		view.update(dt);
 		audio.update(player, view.camera, now / 1000);
-		healthBars.update(frame, player.ws.hp, player.mountNow, view);
+		squadOverlay.update(frame);
 		frameId = requestAnimationFrame(loop);
 	};
 	frameId = requestAnimationFrame(loop);
@@ -188,16 +213,22 @@ function mountBattle(container, record, options) {
 		dispose() {
 			cancelAnimationFrame(frameId);
 			audio.dispose();
-			healthBars.dispose();
+			squadOverlay.dispose();
 			unitDetails.dispose();
 			hud.dispose();
 			dirt.dispose();
 			shadows.dispose();
 			corpses.dispose();
 			sprites.dispose();
+			glow.dispose();
+			burning.dispose();
+			buffs.dispose();
+			globalEffects.dispose();
 			projectiles.dispose();
 			vfx.dispose();
 			trails.dispose();
+			fireTrails.dispose();
+			fireballTrails.dispose();
 			view.dispose();
 		},
 	};
@@ -256,18 +287,19 @@ function menuOptions() {
 		presets,
 		selectedId,
 		onBack: popScreen,
+		selectedIds: selectedArmyIds,
+		onChange: (ids) => { selectedArmyIds = ids; saveBattleArmyIds(ids); },
 		onPlay: startPlay,
 		onCreate: () =>
 			openEditor(
-				createPreset({
-					id: newPresetId(),
+				createArmy({
+					id: newArmyId(),
 					name: t('preset.numbered', { n: presets.length + 1 }),
-					width: NEW_PRESET_WIDTH,
-					height: NEW_PRESET_HEIGHT,
 				}),
 			),
 		onEdit: (preset) => openEditor(preset),
 		onDelete: deletePreset,
+		onReorder: (updated) => { saveArmies(updated); presets = updated; },
 	};
 }
 
@@ -292,13 +324,13 @@ function showStart() {
 	pushScreen('start', 'start-screen', (el) => createStartScreen(el, { onStart: showMenu }));
 }
 
-/** Подготовка боя поверх стартового экрана: пресеты. */
+/** Библиотека армий поверх стартового экрана. */
 function showMenu() {
 	pushScreen('menu', 'menu-screen', (el) => createMenu(el, menuOptions()));
 }
 
 /**
- * Редактор расстановки. Сохранение добавляет пресет или заменяет старый с тем же id.
+ * Редактор армии. Сохранение добавляет армию или заменяет прежнюю с тем же id.
  * @param {import('./core/preset.js').Preset} preset Копия для редактирования.
  */
 function openEditor(preset) {
@@ -310,7 +342,7 @@ function openEditor(preset) {
 				const updated = exists
 					? presets.map((item) => (item.id === next.id ? next : item))
 					: [...presets, next];
-				savePresets(updated);
+				saveArmies(updated);
 				presets = updated;
 				selectedId = next.id;
 				popScreen();
@@ -325,7 +357,7 @@ function openEditor(preset) {
 function deletePreset(preset) {
 	const updated = presets.filter((item) => item.id !== preset.id);
 	try {
-		savePresets(updated);
+		saveArmies(updated);
 	} catch (error) {
 		window.alert(error instanceof Error ? error.message : String(error));
 		return;
@@ -336,12 +368,11 @@ function deletePreset(preset) {
 }
 
 /**
- * Запуск боя с главного экрана: пресет становится настройками боя, дальше расчёт.
+ * Запуск расчёта временной расстановки, собранной из двух армий.
  * @param {import('./core/preset.js').Preset} preset
  * @param {number} seed
  */
 function startPlay(preset, seed) {
-	selectedId = preset.id;
 	const [left, right] = presetSideCounts(preset);
 	const name = preset.name;
 	startCalculation(presetToBattleSetup(preset), seed, {
@@ -396,7 +427,8 @@ function nextBatch(batch, elapsedMs) {
  * @param {{summary: () => string, details?: import('./ui/progress.js').ProgressWindowOptions['details'], note?: string | (() => string)}} meta Параметры окна и подпись для проигрывателя.
  */
 function startCalculation(setup, seed, meta) {
-	const solver = createBattleSolver(setup, seed);
+	const navigationPool = typeof Worker === 'function' ? createNavigationPool({size: 2}) : null;
+ const solver = createBattleSolver(setup, seed,{navigationPool});
 	/** @type {import('./core/battle.js').BattleRecord | null} */
 	let record = null;
 	let stopped = false;
@@ -410,6 +442,7 @@ function startCalculation(setup, seed, meta) {
 		details: meta.details,
 		onCancel: () => {
 			stopped = true;
+   navigationPool?.dispose();
 			windowView.dispose();
 		},
 		onContinue: () => {
@@ -418,10 +451,11 @@ function startCalculation(setup, seed, meta) {
 		},
 	});
 
-	const calcFrame = () => {
+	const calcFrame = async () => {
 		if (stopped) return;
 		const t0 = performance.now();
-		const finished = solver.step(batch);
+		const finished = navigationPool?await solver.stepAsync(batch):solver.step(batch);
+  if(stopped)return;
 		const stepMs = performance.now() - t0;
 		calcMs += stepMs;
 		batch = nextBatch(batch, stepMs);
@@ -431,6 +465,7 @@ function startCalculation(setup, seed, meta) {
 			alive: solver.alive(),
 		});
 		if (finished) {
+   navigationPool?.dispose();
 			const t1 = performance.now();
 			record = solver.result();
 			calcMs += performance.now() - t1;
@@ -498,6 +533,7 @@ async function start() {
 			loadUnitSprites(reportProgress('units')),
 			loadDecorAssets(reportProgress('decor')),
 			loadProjectileSprites(),
+			loadTerrainTextures(),
 			loadSky(reportProgress('sky')),
 		]);
 	} catch (error) {
@@ -516,7 +552,8 @@ async function start() {
 	}
 
 	console.info(`Fantasy Battle Simulator ${APP_VERSION}`);
-	presets = loadPresets();
+	presets = loadArmies();
+	selectedArmyIds = loadBattleArmyIds();
 	showStart();
 }
 

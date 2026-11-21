@@ -136,7 +136,7 @@ export const FRAME_GROUPS = [
 ].map(group => ({...group, skins:Array.from({length:32},(_,index)=>{
  const number=String(index).padStart(3,'0');
  return {variant:`${group.variant}-${number}`,asset:group.files[index],ink:group.ink,
-  label:`${group.title} ${String(index+1).padStart(2,'0')}`};
+  label:`${group.title} ${String(index).padStart(3,'0')}`};
 })}));
 export const FRAME_SKINS = FRAME_GROUPS.flatMap(group=>group.skins);
 const FRAME_OPTIONS = [...FRAME_SKINS, {variant:'none',label:'Без подложки'}];
@@ -162,6 +162,14 @@ export const COMPONENTS = [
     ],
     "press": "Фокус — белый контур; нажатие и недоступность — изменение прозрачности.",
     "note": "Kenney Fantasy UI Borders: исходные чёрно-белые изображения и прозрачность. Поведение и ARIA сохранены."
+  },
+  {
+    "id": "icon-button", name: 'Кнопка с иконкой', className: 'k-btn k-icon-button',
+    scale: 'slice', assets: [],
+    parts: [{part:'icon',className:'k-button-icon',assets:[],scale:'fixed'}],
+    states: ['default','hover','active','focus','on','off','disabled'],
+    press: 'Стандартная кнопка с иконкой; состояния on/off меняют пиктограмму.',
+    note: 'Квадратная кнопка с рамкой и отдельным местом для иконки. Подпись доступна для чтения с экрана.'
   },
   {
     "id": "field",
@@ -296,20 +304,20 @@ export const COMPONENTS = [
     "id": "dropdown",
     "name": "Выпадающий список",
     "className": "k-dropdown",
-    "scale": "slice",
+    "scale": "css",
     "assets": [],
     "parts": [
       {
         "part": "trigger",
-        "className": "k-btn",
+        "className": "k-dropdown-trigger",
         "assets": [],
-        "scale": "slice"
+        "scale": "css"
       },
       {
         "part": "menu",
-        "className": "k-panel",
+        "className": "k-dropdown-menu",
         "assets": [],
-        "scale": "slice"
+        "scale": "css"
       },
       {
         "part": "option",
@@ -323,7 +331,7 @@ export const COMPONENTS = [
       "open"
     ],
     "press": "Фокус — белый контур; нажатие и недоступность — изменение прозрачности.",
-    "note": "Kenney Fantasy UI Borders: исходные чёрно-белые изображения и прозрачность. Поведение и ARIA сохранены."
+    "note": "Лёгкий список без текстурной подложки и рамки. Тонкая линия, стрелка и отметка выбранного пункта."
   },
   {
     "id": "slider",
@@ -418,33 +426,33 @@ export const COMPONENTS = [
     "id": "tooltip",
     "name": "Подсказка",
     "className": "k-tip",
-    "scale": "slice",
+    "scale": "stretch",
     "assets": [],
     "parts": [
       {
         "part": "trigger",
         "className": "k-btn",
         "assets": [],
-        "scale": "slice"
+        "scale": "stretch"
       },
       {
         "part": "bubble",
         "className": "k-tip-bubble",
         "assets": [],
-        "scale": "slice"
+        "scale": "stretch"
       }
     ],
     "states": [
       "closed",
       "open"
     ],
-    "press": "Фокус — белый контур; нажатие и недоступность — изменение прозрачности.",
-    "note": "Kenney Fantasy UI Borders: исходные чёрно-белые изображения и прозрачность. Поведение и ARIA сохранены."
+    "press": "Появляется у указателя; Escape закрывает подсказку.",
+    "note": "Чёрное поле с боковым фейдом 30 px, тонкими линиями и ромбом сверху. Следует за указателем и учитывает края экрана."
   }
 ];
 
 for (const component of COMPONENTS) {
- if (component.id === 'button') {
+ if (['button','icon-button'].includes(component.id)) {
   component.skins=FRAME_OPTIONS;
   component.assets=FRAME_SKINS.map(skin=>skin.asset);
  }
@@ -514,8 +522,8 @@ function appearanceSurfaces(root) {
 }
 export function getComponentSkins(id) {
  if (!findComponent(id)) return [];
- if (id === 'tooltip') return FRAME_OPTIONS;
- const aliases = {choice:'checkbox',dropdown:'button'};
+ if (['tooltip','dropdown'].includes(id)) return [];
+ const aliases = {choice:'checkbox'};
  return findComponent(aliases[id] || id)?.skins ?? [];
 }
 
@@ -538,8 +546,16 @@ export function applyComponentAppearance(root, settings = {}) {
    for(const [key,value] of Object.entries({'aria-orientation':config.orientation,'aria-valuemin':config.min,'aria-valuemax':config.max,'aria-valuenow':config.value,'data-k-visible-ratio':config.visibleRatio})) root.setAttribute(key,String(value));
   }
  }
- if (settings.variant && root.dataset.kId !== 'scroll' && !['checkbox','choice','field','stepper'].includes(root.dataset.kId)) for (const surface of appearanceSurfaces(root)) surface.dataset.kVariant = settings.variant;
+ if (settings.variant && root.dataset.kId !== 'scroll' && !['checkbox','choice','field','stepper','tooltip','dropdown'].includes(root.dataset.kId)) for (const surface of appearanceSurfaces(root)) surface.dataset.kVariant = settings.variant;
  for (const surface of appearanceSurfaces(root)) for (const side of ['left','right','top','bottom']) surface.style.setProperty(`--k-fade-${side}`, `${settings.fade?.[side] || 0}px`);
+ if (['button','icon-button'].includes(root.dataset.kId)) for (const side of ['top','right','bottom','left']) {
+  const border=settings.border?.[side];
+  if(Number.isInteger(border) && border>=0 && border<=256)root.style.setProperty(`--k-border-${side}`,`${border}px`);
+  else root.style.removeProperty(`--k-border-${side}`);
+  const value=settings.padding?.[side];
+  if(Number.isInteger(value) && value>=0 && value<=256)root.style.setProperty(`padding-${side}`,`${value}px`);
+  else root.style.removeProperty(`padding-${side}`);
+ }
  for (const dimension of ['width','height']) if (settings[dimension] > 0) root.style[dimension] = `${settings[dimension]}px`;
  if (settings.text) {
   if (['progress','scroll'].includes(root.dataset.kId)) {

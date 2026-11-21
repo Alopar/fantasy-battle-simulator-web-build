@@ -35,8 +35,18 @@
 		"code": "h",
 		"color": "#7a5a3a"
 	},
+	"scarlet_sorcerer": {
+		"code": "m",
+		"color": "#b52d3b"
+	},
 	"wyrm": {
 		"code": "v",
 		"color": "#4f6b3a"
-	}
+	},
+	"fire_elemental": {
+		"code": "f",
+		"color": "#ff782d"
+	},
+	"scarlet_magister": { "code": "g", "color": "#d4a348" },
+	"scarlet_archmage": { "code": "r", "color": "#e1c5b0" }
 }

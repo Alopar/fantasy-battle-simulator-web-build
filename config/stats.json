@@ -1,0 +1,52 @@
+{
+  "stats": [
+    {
+      "id": "hp",
+      "name": {
+        "ru": "Здоровье",
+        "en": "Health"
+      },
+      "description": {
+        "ru": "Текущее и максимальное здоровье юнита. Полученный урон уменьшает здоровье. При нуле юнит погибает.",
+        "en": "The unit’s current and maximum health. Damage reduces health. At zero, the unit dies."
+      },
+      "icon": "assets/ui/stat-pictograms/active/hp.png"
+    },
+    {
+      "id": "armor",
+      "name": {
+        "ru": "Броня",
+        "en": "Armor"
+      },
+      "description": {
+        "ru": "Броня вычитается из урона каждого попадания перед применением сопротивления. Урон не может стать отрицательным. Атаки, игнорирующие броню, обходят эту защиту.",
+        "en": "Armor is subtracted from each hit before resistance is applied. Damage cannot become negative. Attacks that bypass armor ignore this protection."
+      },
+      "icon": "assets/ui/stat-pictograms/active/helmet.png"
+    },
+    {
+      "id": "volume",
+      "name": {
+        "ru": "Объём",
+        "en": "Volume"
+      },
+      "description": {
+        "ru": "Место, которое юнит занимает внутри клетки. Объём ограничивает число юнитов, способных находиться в одной клетке: чем он больше, тем меньше бойцов помещается рядом.",
+        "en": "The space a unit occupies within a cell. Volume limits how many units can share a cell: larger units leave less room for others."
+      },
+      "icon": "assets/ui/stat-pictograms/active/volume.png"
+    },
+    {
+      "id": "footprint",
+      "name": {
+        "ru": "Размер",
+        "en": "Footprint"
+      },
+      "description": {
+        "ru": "Площадь, которую юнит занимает на поле, в клетках: N × N. Например, размер 2 × 2 занимает четыре клетки. Этот размер используется при размещении и движении.",
+        "en": "The area a unit occupies on the battlefield, in cells: N × N. A 2 × 2 footprint occupies four cells. This size is used for placement and movement."
+      },
+      "icon": "assets/ui/stat-pictograms/active/footprint.png"
+    }
+  ]
+}

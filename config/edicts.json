@@ -1,0 +1,14 @@
+{
+  "edicts": [
+    {
+      "id": "fire_storm",
+      "direction": "edict",
+      "school": "pyromancy",
+      "battlefieldEffect": "fire_storm",
+      "summary": {
+        "ru": "Со следующего хода шторм наносит огненный урон обеим армиям.",
+        "en": "Starting next turn, the storm deals fire damage to both armies."
+      }
+    }
+  ]
+}

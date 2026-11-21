@@ -3,7 +3,8 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { ARROW_LENGTH } from '../data/projectiles.js';
-import { PROJECTILE_VISUALS } from '../data/projectile-visuals.js';
+import { createFireballs } from './fireballs.js';
+import { PROJECTILE_VISUALS, projectileRotation } from '../data/projectile-visuals.js';
 
 const images = new Map();
 const viewport = new THREE.Vector2();
@@ -103,9 +104,13 @@ export function createProjectiles(flyingCapacity, stuck, visualId = 'arrow') {
 	const material = new THREE.ShaderMaterial({
 		uniforms: {
 			map: { value: texture },
+			tint: { value: new THREE.Vector3(1, 1, 1) },
+			fiery: { value: 0 },
 			spriteUv: { value: new THREE.Vector4(...visual.spriteUv) },
 			viewportHeight: { value: 1 },
 			minPixels: { value: visual.minPixels },
+			spriteWidth: { value: visual.width },
+			rotation: { value: 0 },
 		},
 		// Blend filtered alpha rather than cutting thin shafts out at a 50% threshold.
 		transparent: true,
@@ -115,6 +120,8 @@ export function createProjectiles(flyingCapacity, stuck, visualId = 'arrow') {
 			uniform vec4 spriteUv;
 			uniform float viewportHeight;
 			uniform float minPixels;
+			uniform float spriteWidth;
+			uniform float rotation;
 			varying vec2 vUv;
 			void main() {
 				vUv = mix(spriteUv.xy, spriteUv.zw, uv);
@@ -128,54 +135,92 @@ export function createProjectiles(flyingCapacity, stuck, visualId = 'arrow') {
 					side = cross(axis, reference);
 				}
 				float pixelWorld = 2.0 * max(-tip.z, 0.0) / (projectionMatrix[1][1] * viewportHeight);
-				float widthScale = max(1.0, minPixels * pixelWorld / ${visual.width.toFixed(6)});
-				vec3 point = tip + axis * position.y + normalize(side) * position.x * widthScale;
+				float widthScale = max(1.0, minPixels * pixelWorld / spriteWidth);
+				side = normalize(side);
+				vec3 rolledSide = side*cos(rotation) + cross(axis,side)*sin(rotation);
+				vec3 point = tip + axis * position.y + rolledSide * position.x * widthScale;
 				gl_Position = projectionMatrix * vec4(point, 1.0);
 			}`,
 		fragmentShader: `
 			uniform sampler2D map;
+			uniform vec3 tint;
+			uniform float fiery;
 			varying vec2 vUv;
 			void main() {
 				vec4 color = texture2D(map, vUv);
 				// Suppress faint export halo while retaining filtered shaft coverage.
 				color.a = smoothstep(0.10, 0.95, color.a);
 				if (color.a < 0.004) discard;
-				gl_FragColor = color;
+				color.rgb = mix(color.rgb, vec3(1.0), fiery) * tint;
+			gl_FragColor = color;
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
 			}`,
 	});
 	const flying = createLayer(flyingCapacity, geometry, material);
+	const fireVisual = PROJECTILE_VISUALS.fire_arrow;
+	const fireImage = images.get('fire_arrow');
+	if (!fireImage) throw new Error('Projectile sprite not loaded: fire_arrow');
+	const fireTexture = new THREE.Texture(fireImage);
+	fireTexture.colorSpace = THREE.SRGBColorSpace;
+	fireTexture.needsUpdate = true;
+	const fireGeometry = geometry.clone();
+	fireGeometry.scale(fireVisual.width / visual.width, 1, 1);
+	const fireMaterial = material.clone();
+	fireMaterial.uniforms.map.value = fireTexture;
+	fireMaterial.uniforms.spriteUv.value.set(...fireVisual.spriteUv);
+	fireMaterial.uniforms.spriteWidth.value = fireVisual.width;
+	fireMaterial.uniforms.minPixels.value = fireVisual.minPixels;
+	const fire = createLayer(flyingCapacity, fireGeometry, fireMaterial);
+	const ballImage = images.get('fireball');
+	if (!ballImage) throw new Error('Projectile sprite not loaded: fireball');
+	const ball = createFireballs(flyingCapacity, ballImage, PROJECTILE_VISUALS.fireball);
 	const stuckLayer = createLayer(stuck.count, geometry, material);
 	for (let i = 0; i < stuck.count; i++) {
 		stuckLayer.set(i, stuck.x[i], stuck.y[i], stuck.z[i], stuck.dirX[i], stuck.dirY[i], stuck.dirZ[i]);
 	}
 	stuckLayer.flush();
 	const shadows = createContactShadows(stuck, visual);
-	for (const layer of [flying, stuckLayer]) {
+	for (const layer of [flying, stuckLayer, fire]) {
 		layer.mesh.onBeforeRender = (renderer) => {
 			renderer.getDrawingBufferSize(viewport);
 			material.uniforms.viewportHeight.value = viewport.y;
-			texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+			fireMaterial.uniforms.viewportHeight.value = viewport.y;
+			texture.anisotropy = fireTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 		};
 	}
 	const group = new THREE.Group();
-	group.add(shadows.mesh, flying.mesh, stuckLayer.mesh);
+	group.add(shadows.mesh, flying.mesh, stuckLayer.mesh, fire.mesh, ball.group);
 	return {
 		group,
 		/** @param {import('../core/playback.js').Frame} frame */
 		update(frame) {
+			const time = (frame.tick ?? 0) + (frame.fraction ?? 0);
+			material.uniforms.rotation.value = projectileRotation(visual,time);
+			fireMaterial.uniforms.rotation.value = projectileRotation(fireVisual,time);
+			let ordinaryCount = 0, fireCount = 0, ballCount = 0;
 			for (let i = 0; i < frame.projectileCount; i++) {
-				flying.set(i, frame.projX[i], frame.projY[i], frame.projZ[i], frame.projDirX[i], frame.projDirY[i], frame.projDirZ[i]);
+				const fiery = frame.projKind?.[i] === 1;
+				const isBall = frame.projKind?.[i] === 2;
+				const layer = isBall ? ball : fiery ? fire : flying;
+				layer.set(isBall ? ballCount++ : fiery ? fireCount++ : ordinaryCount++, frame.projX[i], frame.projY[i], frame.projZ[i], frame.projDirX[i], frame.projDirY[i], frame.projDirZ[i]);
 			}
-			flying.mesh.count = frame.projectileCount;
+			flying.mesh.count = ordinaryCount;
+			fire.mesh.count = fireCount;
+			ball.update(ballCount,time);
 			flying.flush();
+			fire.flush();
 			stuckLayer.mesh.count = frame.stuckCount;
 			shadows.mesh.count = frame.stuckCount;
 		},
 		dispose() {
 			shadows.dispose();
 			flying.mesh.dispose();
+			fire.mesh.dispose();
+			ball.dispose();
+			fireMaterial.dispose();
+			fireGeometry.dispose();
+			fireTexture.dispose();
 			stuckLayer.mesh.dispose();
 			geometry.dispose();
 			material.dispose();

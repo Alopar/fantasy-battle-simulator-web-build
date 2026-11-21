@@ -1,0 +1,99 @@
+{
+  "provider": "Kenney",
+  "license": "CC0-1.0",
+  "source": "https://kenney.nl/assets/impact-sounds",
+  "files": [
+    {
+      "file": "step_0.ogg",
+      "source": [
+        "footstep_grass_000.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "hoof_0.ogg",
+      "source": [
+        "footstep_wood_000.ogg",
+        "footstep_grass_000.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "heavy_step_0.ogg",
+      "source": [
+        "footstep_concrete_000.ogg",
+        "footstep_grass_000.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "step_1.ogg",
+      "source": [
+        "footstep_grass_001.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "hoof_1.ogg",
+      "source": [
+        "footstep_wood_001.ogg",
+        "footstep_grass_001.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "heavy_step_1.ogg",
+      "source": [
+        "footstep_concrete_001.ogg",
+        "footstep_grass_001.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "step_2.ogg",
+      "source": [
+        "footstep_grass_002.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "hoof_2.ogg",
+      "source": [
+        "footstep_wood_002.ogg",
+        "footstep_grass_002.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "heavy_step_2.ogg",
+      "source": [
+        "footstep_concrete_002.ogg",
+        "footstep_grass_002.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "step_3.ogg",
+      "source": [
+        "footstep_grass_003.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "hoof_3.ogg",
+      "source": [
+        "footstep_wood_003.ogg",
+        "footstep_grass_003.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    },
+    {
+      "file": "heavy_step_3.ogg",
+      "source": [
+        "footstep_concrete_003.ogg",
+        "footstep_grass_003.ogg"
+      ],
+      "processing": "ground foley, layered heel/toe for hoof, slowed weight layer for heavy; mono 24kHz, DC removal, gain and fades"
+    }
+  ]
+}

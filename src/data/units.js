@@ -1,3 +1,4 @@
+import { loadStatConfig } from './stats.js';
 /**
  * Типы юнитов. Числа, названия и описания читаются из config/units.json при запуске
  * (loadUnitConfig). Здесь остаются правила, которые не являются статами типа: радиус посадки
@@ -28,7 +29,7 @@
  *   slow («Медленный», один шаг за ход) и pushing («Толкающий», расталкивание союзников).
  * - способность (ability, способность; в речи абилка): действие, которое применяют. Сейчас это оружие
  *   из config/weapons.json: ближнее (melee), дальнее (ranged) и специальное (special, дыхание);
- * - эффект (effect, эффект): состояние со сроком, наложенное в бою. Каталог — config/effects.json:
+ * - эффект (effect, эффект): состояние, наложенное в бою; обычно бессрочное, ДОТы имеют свой срок. Каталог — config/effects.json:
  *   эффект связан с системой, которую считает бой. Сейчас это отравление. Оружие вешает его строкой в поле effects.
  * - характеристика (stat, характеристика; в речи стат): число типа, например здоровье, броня и урон.
  * Визуальные эффекты (VFX) — частицы, не боевой эффект на юните.
@@ -36,6 +37,8 @@
 
 import { loadTraitConfig, traitById } from './traits.js';
 import { loadWeaponConfig, weaponById } from './weapons.js';
+import { spellById, SPELL_LIST } from './spells.js';
+import { loadEdictConfig } from './edicts.js';
 import { createUnitParser } from './unit-parser.js';
 export { ARMOR_MAX } from './unit-parser.js';
 
@@ -55,23 +58,28 @@ export { ARMOR_MAX } from './unit-parser.js';
  * @typedef {object} UnitType
  * @property {string} id Ключ типа. Без spriteSet он же имя папки спрайтов.
  * @property {string} [spriteSet] Папка комплекта, иначе id.
+ * @property {boolean} [officer] May be deployed independently.
+ * @property {boolean} [nonRecruitable] Нельзя нанимать отдельно; доступен через призыв или в составе всадника.
  * @property {boolean} [archived] Скрыт из палитры; сохраняется в пресетах и бою.
+ * @property {boolean} [noCorpse] После смерти исчезает, не создаёт труп и не требует corpse.png.
  * @property {LocalizedText} name Название.
  * @property {LocalizedText} description Описание.
  * @property {number} hp Характеристика: здоровье.
  * @property {number} armor Характеристика: броня, целое от 0 до ARMOR_MAX.
  *   Вычитается из урона оружия. Срабатывание уже наложенного яда проходит мимо. Если урон оружия не больше брони, здоровье не меняется.
+ * @property {import('./damage-schema.js').DamageModifiers} [damageModifiers] Базовые сопротивления и избегание, проценты по группам и типам урона.
  * @property {string[]} [traits] Черты типа: id из config/traits.json.
  *   Быстрый шагает каждый тик, Медленный — один раз за ход. Само правило считает бой.
  * @property {Weapon[]} melee Ближнее оружие, в порядке применения. Пустой список — в ближнем бою не дерётся.
  * @property {Weapon[]} ranged Дальнее оружие, в порядке применения. Пустой список — не стреляет.
  *   Если есть ближнее и враг вплотную, юнит бьёт им, а не стреляет.
  * @property {Weapon[]} special Специальное оружие (дыхание), в порядке применения. Пустой список — нет.
+ * @property {import('./spells.js').Spell[]} spells Заклинания в порядке приоритета.
  * @property {Weapon[]} weapons Ближнее, затем дальнее, затем специальное. В этом порядке бой назначает тики.
  * @property {number} volume Объём в единицах клетки. 1 — обычный юнит (в клетке до трёх), равен объёму клетки — великан, занимает клетку целиком.
  * @property {number} scale Масштаб спрайта относительно обычного юнита.
  * @property {string} body Тип тела для визуальных эффектов удара: flesh — живой (красная кровь), zombie — зомби (зелёная кровь),
- *   bone — кости (осколки). См. data/vfx.js.
+ *   bone — кости (осколки), fire — огонь (искры). См. data/vfx.js.
  * @property {boolean} [meleeSprites] Второй комплект спрайтов для ближнего боя: assets/units/<id>/melee/
  *   (idle.png и attack.png, труп общий с основным комплектом). Есть только у лучников. Пока враг в соседней клетке,
  *   юнит показывается этим комплектом, на расстоянии — основным (лук). См. core/battle.js, событие EVENT_STANCE.
@@ -170,7 +178,9 @@ export function unitLocaleTables() {
 export async function loadUnitConfig() {
 	if (loaded) return;
 	await loadWeaponConfig();
+	await loadEdictConfig();
 	await loadTraitConfig();
+	await loadStatConfig();
 	const response = await fetch(CONFIG_URL);
 	if (!response.ok) {
 		throw new Error(`Не удалось загрузить конфиг юнитов (${response.status})`);
@@ -182,7 +192,7 @@ export async function loadUnitConfig() {
 		const message = error instanceof Error ? error.message : String(error);
 		throw new Error(`Конфиг юнитов не разбирается: ${message}`);
 	}
-	const units = createUnitParser({weaponById, traitById}).parseConfig(data);
+	const units = createUnitParser({weaponById, traitById, spellById, spellList: SPELL_LIST}).parseConfig(data);
 	UNIT_TYPE_LIST.length = 0;
 	UNIT_TYPE_LIST.push(...units);
 	PLAYER_UNIT_INDEXES.length = 0;

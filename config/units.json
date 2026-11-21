@@ -65,6 +65,7 @@
 				"en": "Melee fighter. Bone: hits shed chips instead of blood."
 			},
 			"body": "bone",
+			"damageModifiers": { "immunity": { "poison": true, "psychic": true, "necrotic": true } },
 			"hp": 18,
 			"armor": 0,
 			"melee": ["skeleton_blade"],
@@ -102,6 +103,7 @@
 				"en": "A knife up close and a bow at range, like the archer. Health and body match the skeleton."
 			},
 			"body": "bone",
+			"damageModifiers": { "immunity": { "poison": true, "psychic": true, "necrotic": true } },
 			"hp": 18,
 			"armor": 0,
 			"melee": ["knife"],
@@ -121,6 +123,7 @@
 				"en": "Goliath: takes the whole cell. Slow: one step per turn, and a landed hit cancels that step. Pushing: pushes ordinary allies aside or swaps places with them in a dense crowd."
 			},
 			"body": "zombie",
+			"damageModifiers": { "immunity": { "poison": true, "psychic": true, "necrotic": true } },
 			"hp": 90,
 			"armor": 1,
 			"traits": [
@@ -153,6 +156,7 @@
 		},
 		{
 			"id": "horse",
+			"nonRecruitable": true,
 			"name": {
 				"ru": "Боевая лошадь",
 				"en": "Warhorse"
@@ -182,12 +186,13 @@
 				"en": "Wyrm"
 			},
 			"description": {
-				"ru": "Гигант: занимает квадрат две на две клетки. Зубы и когти бьют соседей, дыхание травит три смежные клетки — своих и чужих.",
-				"en": "Giant: occupies a two-by-two square. Teeth and claws hit neighbours, and the breath poisons three adjacent cells, friend and foe alike."
+				"ru": "Гигант: занимает квадрат две на две клетки. Зубы и когти бьют соседей, дыхание травит конус 45° дальностью 3 клетки — своих и чужих.",
+				"en": "Giant: occupies a two-by-two square. Teeth and claws hit neighbours, and the breath poisons a 45° cone reaching 3 cells, friend and foe alike."
 			},
 			"body": "flesh",
 			"hp": 160,
 			"armor": 3,
+			"damageModifiers": { "resistance": { "poison": 75 } },
 			"melee": ["teeth", "claws"],
 			"ranged": [],
 			"special": ["breath"],
@@ -195,6 +200,101 @@
 			"footprint": 2,
 			"volume": 3,
 			"scale": 3.6
+		},
+		{
+			"id": "scarlet_sorcerer",
+			"officer": true,
+			"name": { "ru": "Алый чародей", "en": "Scarlet Sorcerer" },
+			"description": {
+				"ru": "Человек, изучающий магию огня. Призывает огненных элементалей, защищает союзников от огня, вызывает огненную бурю, поджигает врагов, бросает огненные шары и выпускает залпы огненных стрел, а в ближнем бою защищается кинжалом.",
+				"en": "A human studying fire magic. Summons fire elementals, shields allies from fire, calls down fire storms, ignites enemies and casts fireballs and volleys of fire arrows, and defends himself with a dagger in melee."
+			},
+			"body": "flesh",
+			"hp": 14,
+			"armor": 0,
+			"melee": ["dagger"],
+			"traits": ["pyromancy_adept"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "fire_elemental",
+			"nonRecruitable": true,
+			"name": {
+				"ru": "Огненный элементаль",
+				"en": "Fire Elemental"
+			},
+			"description": {
+				"ru": "Большой быстрый сгусток пламени. Избегает 75% физических попаданий, невосприимчив к природному, психическому и некротическому урону. Выдыхает огненный конус 15° дальностью 2 клетки и поджигает поражённых бойцов.",
+				"en": "A large, fast mass of flame. Avoids 75% of physical hits and is immune to natural, psychic and necrotic damage. Breathes a 15° fire cone reaching 2 cells and ignites affected fighters."
+			},
+			"body": "fire",
+			"noCorpse": true,
+			"hp": 40,
+			"armor": 0,
+			"damageModifiers": {
+				"avoidance": {
+					"physical": 75
+				},
+				"immunity": {
+					"natural": true,
+					"psychic": true,
+					"necrotic": true
+				}
+			},
+			"traits": [
+				"fast"
+			],
+			"melee": [],
+			"special": ["fire_breath"],
+			"ranged": [],
+			"volume": 3,
+			"scale": 1.5
+		},
+		{
+			"id": "scarlet_magister",
+			"officer": true,
+			"name": {
+				"ru": "Алый магистр",
+				"en": "Scarlet Magister"
+			},
+			"description": {
+				"ru": "Магистр огня в алой мантии с золотой отделкой. Владеет заклинаниями Алого чародея и защищается кинжалом.",
+				"en": "A senior fire mage in gold-trimmed scarlet robes. Uses the Scarlet Sorcerer spell repertoire."
+			},
+			"body": "flesh",
+			"hp": 14,
+			"armor": 0,
+			"melee": [
+				"dagger"
+			],
+			"traits": ["pyromancy_master"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
+		},
+		{
+			"id": "scarlet_archmage",
+			"officer": true,
+			"name": {
+				"ru": "Алый архимаг",
+				"en": "Scarlet Archmage"
+			},
+			"description": {
+				"ru": "Седой архимаг с длинной бородой и золотым скипетром. Владеет заклинаниями Алого чародея.",
+				"en": "A senior fire mage in gold-trimmed scarlet robes. Uses the Scarlet Sorcerer spell repertoire."
+			},
+			"body": "flesh",
+			"hp": 14,
+			"armor": 0,
+			"melee": [
+				"scarlet_scepter"
+			],
+			"traits": ["pyromancy_magister"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
 		}
 	]
 }

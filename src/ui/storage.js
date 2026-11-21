@@ -1,61 +1,23 @@
-/**
- * Хранение пресетов в localStorage. Формат — presetToJson из core/preset.js.
- * Ключ с версией: если формат поменяется, старые данные не сломают загрузку.
- */
-
-import { createDefaultPreset, presetFromJson, presetToJson } from '../core/preset.js';
-import { t } from '../i18n/index.js';
-
-const STORAGE_KEY = 'fantasy-battle-simulator.presets.v1';
-
-/** @returns {string} Новый уникальный id пресета. */
-export function newPresetId() {
-	if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
-	return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+import { armyFromJson, armyToJson, createStarterArmies, entityId } from '../core/army.js';
+const STORAGE_KEY = 'fantasy-battle-simulator.armies.v2';
+const BATTLE_ARMIES_KEY = 'fantasy-battle-simulator.battle-armies.v1';
+export function loadBattleArmyIds() {
+ try {
+  const ids = JSON.parse(localStorage.getItem(BATTLE_ARMIES_KEY));
+  return [0, 1].map(side => typeof ids?.[side] === 'string' ? ids[side] : null);
+ } catch { return [null, null]; }
 }
-
-/**
- * Загружает пресеты. Если хранилища ещё не было, создаёт стартовый пресет.
- * Некорректные записи пропускаются с предупреждением в консоли.
- * @returns {import('../core/preset.js').Preset[]}
- */
-export function loadPresets() {
-	const raw = localStorage.getItem(STORAGE_KEY);
-	if (raw === null) {
-		const starter = createDefaultPreset(newPresetId());
-		savePresets([starter]);
-		return [starter];
-	}
-
-	/** @type {unknown} */
-	let list;
-	try {
-		list = JSON.parse(raw);
-	} catch (error) {
-		console.warn('Пресеты в localStorage повреждены, список пуст', error);
-		return [];
-	}
-	if (!Array.isArray(list)) return [];
-
-	const presets = [];
-	for (const item of list) {
-		const preset = presetFromJson(item);
-		if (preset) presets.push(preset);
-		else console.warn('Пропущен некорректный пресет', item);
-	}
-	return presets;
+export function saveBattleArmyIds(ids) {
+ try { localStorage.setItem(BATTLE_ARMIES_KEY, JSON.stringify(ids)); }
+ catch (error) { console.warn('Could not save battle army selection', error); }
 }
-
-/**
- * Сохраняет весь список пресетов.
- * @param {import('../core/preset.js').Preset[]} presets
- * @throws {Error} Если браузер не даёт записать (например, переполнена квота).
- */
-export function savePresets(presets) {
-	const data = JSON.stringify(presets.map(presetToJson));
-	try {
-		localStorage.setItem(STORAGE_KEY, data);
-	} catch (error) {
-		throw new Error(t('error.savePresets', { message: error instanceof Error ? error.message : String(error) }));
-	}
+export const newArmyId = entityId;
+export function loadArmies() {
+ localStorage.removeItem('fantasy-battle-simulator.armies.v1');
+ localStorage.removeItem('fantasy-battle-simulator.presets.v1');
+ const raw=localStorage.getItem(STORAGE_KEY);
+ if(raw===null) { const armies=createStarterArmies(); saveArmies(armies); return armies; }
+ try { const list=JSON.parse(raw); return Array.isArray(list)?list.map(armyFromJson).filter(Boolean):[]; }
+ catch(error) { console.warn('Invalid army library',error); return []; }
 }
+export function saveArmies(armies) { localStorage.setItem(STORAGE_KEY,JSON.stringify(armies.map(armyToJson))); }

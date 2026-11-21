@@ -1,6 +1,7 @@
 /* Battle preparation shares the game's type, rails and frame controls. */
 #app .screen-layer.menu-screen { padding:0; overflow:hidden; }
 .deployment-ui { --text:#e0e5ec; --muted:#909da9; --accent:#d9e3e9; --bg:#0b1014; --panel:#11181e; color:var(--text); background:radial-gradient(ellipse at 65% 35%,#202b2d66,transparent 65%),#090d11; height:100%; min-height:0; font:18px/1.4 var(--k-font-ui); }
+.deployment-ui [hidden] { display:none!important; }
 .deployment-ui button { cursor:pointer; }
 .deployment-ui .k-btn { min-height:44px; padding:8px 20px; font-size:19px; color:#bcc7d0; }
 .deployment-ui .k-btn:hover { color:#fff; background:#c8dbeb09; }
@@ -104,3 +105,377 @@
 .deployment-ui .status-message.error { color:#d6a49e; }
 @media(max-width:1500px) { .deployment-ui .menu-layout { grid-template-columns:340px minmax(0,1fr); } .preset-briefing { padding-inline:28px; } }
 @media(prefers-reduced-motion:reduce) { .deployment-ui * { transition:none!important; } }
+
+/* Formation editor uses the same subdued frames and type as army preparation. */
+.squad-editor{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
+.squad-editor .deployment-header{min-height:112px;padding:20px 28px;gap:24px}
+.squad-editor .editor-name{display:block;margin:0}
+.squad-editor .editor-name input{width:100%;box-sizing:border-box;background:transparent}
+.squad-editor-body{display:grid;grid-template-columns:300px minmax(200px,1fr) 350px;flex:1;min-height:0;overflow:hidden}
+.squad-editor h3{margin:0;font-weight:400}
+.squad-library,.squad-details{display:flex;flex-direction:column;min-height:0;background:#05090c66}
+.squad-library{padding:24px 18px 14px;gap:18px;border-right:1px solid #abbfce26}
+.squad-editor input,.squad-editor select{font:17px var(--k-font-ui);color:#e0e5ec;min-width:0;max-width:100%;box-sizing:border-box}
+.squad-editor .k-field-input{border:0;background:none;padding:8px 2px;min-height:36px}
+.squad-editor .k-select{padding:10px 26px 10px 2px}
+.squad-editor .k-field-box{padding:3px 10px}
+.squad-editor .editor-name .k-field-box{padding:0 10px}
+.squad-editor .editor-name .k-field-box::before,.squad-editor .editor-name .k-field-box::after{opacity:0}
+.squad-editor .editor-name .k-field-box:hover::before,.squad-editor .editor-name .k-field-box:focus-within::before{opacity:.45}
+.squad-editor .k-action{font-size:17px;color:#b7c6cf}
+.squad-editor .k-action:hover:not(:disabled){color:#fff;background:none}
+.squad-editor .k-action:disabled{opacity:.3;cursor:default}
+.squad-editor .k-action-icon{font-size:24px;color:#c7d5de}
+.squad-editor .deployment-danger{color:#c3928b}
+.squad-editor input:focus-visible,.squad-editor select:focus-visible{outline:1px solid #c4d9e0;outline-offset:2px}
+.squad-editor button:focus-visible{outline:2px solid #c4d9e0;outline-offset:-3px}
+.squad-search input{width:100%}
+.squad-palette{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#7f929b55 transparent}
+.squad-editor .palette-item{width:100%;flex:none;text-align:left;font-family:var(--k-font-ui)}
+.squad-portrait{width:72px;height:72px;flex:none;pointer-events:none;object-fit:contain}
+.squad-empty,.squad-officer-note{font-size:14px;line-height:1.6;color:#8c9ca8;margin:0}
+.squad-workspace{display:flex;flex-direction:column;min-width:0;min-height:0}
+.squad-editor .deployment-toolbar{height:37px;min-height:37px;padding:0 18px;gap:14px}
+.squad-editor .deployment-toolbar .k-action{min-height:32px;height:32px;padding-block:2px}
+.squad-editor .edit-actions,.squad-editor .zoom-group{display:flex;align-items:center}
+.squad-stage{overflow:hidden;position:relative;min-height:0;flex:1;background:radial-gradient(ellipse,#3a4b4a20,transparent 70%),#070d11}
+.squad-stage>canvas{display:block;width:100%;height:100%;touch-action:none}
+.squad-stage.placing{cursor:crosshair}
+
+.battle-plan {
+ flex:none; padding:10px 24px 16px; color:#dbe4e9;
+ background:radial-gradient(ellipse at 50% 0,#283b4a59,transparent 72%),#0d151d;
+ border-top:1px solid #9bb1bf44;
+}
+.squad-editor .battle-plan-heading { color:#e1e8ec; font:normal 25px/1.15 var(--k-font-display); }
+.battle-plan-slots { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-top:3px; }
+.battle-plan-slots::before {
+ content:''; position:absolute; top:12px; left:12.5%; right:12.5%; height:1px;
+ background:linear-gradient(90deg,#8198aa35,#8198aa75 50%,#8198aa35); pointer-events:none;
+}
+.battle-plan-position { position:relative; display:grid; gap:5px; min-width:0; }
+.battle-plan-turn { justify-self:center; padding-inline:11px; color:#adbec9; background:#121c25; font:16px/24px var(--k-font-display); font-variant-numeric:tabular-nums; }
+.deployment-ui .battle-plan-slot {
+ --k-border-top:1px; --k-border-right:1px; --k-border-bottom:1px; --k-border-left:1px;
+ justify-content:flex-start; min-width:0; min-height:64px; padding:6px 12px; white-space:normal; text-align:left;
+ color:#9cabb8; background:#0c141b; font-weight:400;
+}
+.battle-plan-slot::before { opacity:.32; }
+.battle-plan-slot[data-plan-kind="stratagem"] { color:#dee8ef; background:linear-gradient(115deg,#263a49,#17232d 74%); }
+.battle-plan-slot[data-plan-kind="edict"] { color:#f1e3d5; background:linear-gradient(115deg,#382b29,#211e24 74%); }
+.battle-plan-slot[data-plan-kind]:not([data-plan-kind=""])::before { opacity:.54; }
+.deployment-ui .battle-plan-slot:hover { color:#fff; background:#263541; opacity:1; }
+.battle-plan-slot:hover::before { opacity:.85; }
+.battle-plan-action { display:flex; align-items:center; gap:10px; min-width:0; line-height:1.2; }
+.battle-plan-action strong { display:block; font:normal 19px/1.15 var(--k-font-display); }
+.battle-plan-action small { display:block; margin-top:4px; color:#aebec8; font-size:15px; }
+.battle-plan-slot[data-plan-kind="edict"] small { color:#cbb8aa; }
+.battle-plan-add.k-stepper-button { flex:0 0 42px; width:42px; height:42px; font-size:24px; color:#a5bdcf; pointer-events:none; }
+.battle-plan-add.k-stepper-button::before { width:23px; height:23px; }
+.battle-plan-art {
+ display:grid; place-items:center; flex:none; width:44px; height:44px;
+ background:radial-gradient(ellipse,#40596a60,#111b2550 75%); border:1px solid #91a8b848;
+}
+.battle-plan-art img { display:block; width:76%; height:76%; object-fit:contain; pointer-events:none; }
+[data-plan-kind="edict"] .battle-plan-art { background:#201916; border-color:#b58a5d70; }
+[data-plan-kind="edict"] .battle-plan-art img { width:100%; height:100%; object-fit:cover; }
+
+.battle-plan-dialog {
+ position:fixed; inset:0; width:min(926px,calc(100% - 48px)); max-height:calc(100% - 40px); margin:auto; padding:0;
+ background:none; border:0; color:#dde6ed; color-scheme:dark;
+ scrollbar-width:thin; scrollbar-color:#7890a4 #0b1118;
+}
+.battle-plan-dialog::backdrop { background:#050910ad; backdrop-filter:blur(8px); }
+.battle-plan-window {
+ display:grid; gap:18px; padding:19px 22px 14px;
+ background:radial-gradient(ellipse at 50% 0,#25374787,transparent 58%),linear-gradient(145deg,#151f29,#0b1219 76%);
+ box-shadow:inset 0 0 42px #04080d5c; color:inherit;
+}
+.battle-plan-window::before { opacity:.53; }
+.battle-plan-window-heading {
+ position:relative; min-height:74px; padding:0 50px 14px; text-align:center;
+ border-bottom:1px solid #a9c0d14d;
+}
+.battle-plan-window-heading .deployment-eyebrow { margin-bottom:3px; color:#a8b8c8; }
+.battle-plan-window-heading h2 { margin:0; color:#edf0f4; font:normal 39px/1.1 var(--k-font-display); }
+.battle-plan-close.k-stepper-button { position:absolute; top:0; right:0; width:42px; height:42px; font-size:26px; color:#bdccd8; }
+.battle-plan-body { display:grid; grid-template-columns:260px minmax(0,1fr); gap:24px; min-height:322px; }
+.battle-plan-trigger { padding-right:21px; border-right:1px solid #9fb6cb32; }
+.battle-plan-catalog { min-width:0; }
+.battle-plan-window .deployment-section-title { margin-bottom:10px; }
+.battle-plan-window .k-choice .k-choice-option { min-height:42px; }
+.battle-plan-window .k-choice .k-check { flex:0 0 14px; width:14px; height:14px; border-width:1px; }
+.battle-plan-window .k-choice .k-check::before { inset:3px; }
+.battle-plan-window [data-plan-control="trigger"] .k-choice { align-items:stretch; gap:0; }
+.battle-plan-window [data-plan-control="trigger"] .k-choice-option { padding:7px 10px; color:#a8b8c4; }
+.battle-plan-window [data-plan-control="trigger"] .k-choice-option[aria-checked="true"] { color:#edf4fa; background:linear-gradient(90deg,#9db7cf20,transparent); }
+.battle-plan-window .k-choice-option:hover { color:#fff; }
+.battle-plan-loss { margin-top:14px; padding-top:12px; border-top:1px solid #99b4c62e; }
+.battle-plan-loss h4 { margin:0; color:#b6c6d2; font:400 15px/1.3 var(--k-font-ui); }
+.battle-plan-loss .k-choice,.battle-plan-catalog .k-choice { flex-direction:row; align-items:stretch; gap:8px; }
+.battle-plan-loss .k-choice { margin-top:6px; }
+.battle-plan-loss .k-choice-option,.battle-plan-catalog .k-choice-option {
+ flex:1; justify-content:center; padding:4px 8px; border-bottom:1px solid #829ab053; color:#a1b2c3;
+}
+.battle-plan-loss .k-choice-option .k-check,.battle-plan-catalog .k-choice-option .k-check { display:none; }
+.battle-plan-loss .k-choice-option[aria-checked="true"],.battle-plan-catalog .k-choice-option[aria-checked="true"] {
+ border-color:#c3d6e5; color:#edf2f8; background:linear-gradient(0deg,#a9c5de24,transparent);
+}
+.battle-plan-loss p.battle-plan-hint { margin:10px 0 0; color:#a5b6c4; font-size:15px; line-height:1.45; }
+.battle-plan-choices { display:grid; gap:7px; margin-top:12px; }
+.deployment-ui .battle-plan-choice {
+ display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:13px;
+ width:100%; padding:9px 12px 9px 9px; min-height:82px; white-space:normal; text-align:left; font-weight:400;
+ border:1px solid #9ab2c42a; color:#dbe7f0; background:linear-gradient(90deg,#91b6d013,transparent 85%);
+}
+.deployment-ui .battle-plan-choice:hover:not(:disabled),.deployment-ui .battle-plan-choice[aria-pressed="true"] {
+ opacity:1; color:#fff; border-color:#a0bfd4a1; background:linear-gradient(90deg,#a2c9e525,#62829e14);
+}
+.deployment-ui .battle-plan-choice[aria-pressed="true"] { box-shadow:inset 2px 0 #b7d0e2; }
+.battle-plan-choices[data-plan-kind="edict"] .battle-plan-choice[aria-pressed="true"] {
+ border-color:#b58a5d9c; background:linear-gradient(90deg,#b48a5e25,#71462e12); box-shadow:inset 2px 0 #d4a980;
+}
+.battle-plan-choice .battle-plan-art { width:62px; height:62px; }
+.battle-plan-choices[data-plan-kind="edict"] .battle-plan-art { width:76px; height:76px; }
+.battle-plan-choice-copy strong { display:block; color:inherit; font:normal 23px/1.12 var(--k-font-display); }
+.battle-plan-choice-copy small { display:block; margin-top:6px; color:#acbecb; font-size:16px; line-height:1.32; }
+.battle-plan-choice-mark { justify-self:end; width:10px; height:10px; margin:0 4px; border:1px solid #9bb4c5; transform:rotate(45deg); }
+.battle-plan-choice[aria-pressed="true"] .battle-plan-choice-mark { background:#cee0ec; box-shadow:0 0 10px #cfe4f689; }
+.battle-plan-window .battle-plan-error { margin:0; color:#e2a99e; font-size:16px; }
+.battle-plan-footer,.battle-plan-commands { display:flex; align-items:center; gap:14px; }
+.battle-plan-footer { justify-content:flex-end; padding-top:14px; border-top:1px solid #a9c0d14d; }
+.battle-plan-footer [data-plan-remove] { margin-right:auto; }
+.deployment-ui .battle-plan-commands [type="submit"] { min-width:164px; min-height:52px; color:#ebf3f8; font:normal 21px/1 var(--k-font-display); }
+@media(max-width:720px) {
+ .battle-plan-dialog { width:calc(100% - 24px); max-height:calc(100% - 24px); }
+ .battle-plan-window { padding:12px 10px; }
+ .battle-plan-body { grid-template-columns:1fr; gap:16px; min-height:0; }
+ .battle-plan-trigger { padding-right:0; border-right:0; }
+ .battle-plan-window [data-plan-control="trigger"] .k-choice { flex-direction:row; flex-wrap:wrap; }
+ .battle-plan-footer,.battle-plan-commands { flex-wrap:wrap; gap:6px; }
+}
+.squad-placement-bar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:16px;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 12px;background:#0b1014ed;font-size:14px;color:#b0c4ce;cursor:default}
+.squad-placement-bar .k-action{font-size:15px;min-height:32px;padding:4px 10px}
+.squad-details{border-left:1px solid #abbfce26;overflow:auto;scrollbar-width:thin}
+.squad-inspector{padding:24px 20px 18px;flex:none}
+.squad-selection{display:flex;align-items:center;gap:12px;min-height:92px;margin:10px 0}
+.squad-selection>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.squad-selection strong{font:24px/1.15 var(--k-font-display);overflow-wrap:anywhere}
+.squad-selection small{font-size:13px;color:#8c9ca8}
+.squad-parameters{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-bottom:20px}
+.squad-parameters label,.squad-parameters .squad-parameter{display:flex;flex-direction:column;gap:7px;font-size:13px;color:#98a9b5;min-width:0}
+.squad-parameters label:first-child{grid-column:1/-1}
+.squad-parameters input,.squad-parameters select{width:100%;min-height:42px}
+.squad-editor .zoom-group .k-action{font-size:16px}
+.squad-editor .zoom-group .k-action-icon{font-size:24px}
+.squad-stage.dragging,.squad-stage.dragging>canvas{cursor:grabbing}
+.squad-context-menu{position:absolute;z-index:20;min-width:180px;padding:6px 0;background:#0b1014;color:#d5e3eb}
+.squad-context-menu .k-action{display:flex;justify-content:flex-start;width:100%;padding:10px 18px;text-align:left}
+.squad-context-menu .k-action:hover,.squad-context-menu .k-action:focus-visible{background:#ffffff0c}
+.squad-inspector .menu-error{font-size:14px;margin:10px 0 0;color:#d7a099;overflow-wrap:anywhere}
+.squad-inspector .menu-error:empty{display:none}
+.squad-officer-note{margin:0 0 16px}
+.squad-roster{display:flex;flex-direction:column;min-height:190px;flex:1;border-top:1px solid #abbfce26;padding:20px 14px 14px;gap:14px}
+.squad-roster>h3{padding:0 6px}
+.squad-roster-count{color:#d4e2e9;font-variant-numeric:tabular-nums}
+.squad-list{overflow:auto;min-height:0;max-height:340px;scrollbar-width:thin;scrollbar-color:#7f929b55 transparent}
+.squad-roster-item{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-bottom-color:#c3d4de12;padding:4px 8px 4px 0;font:16px var(--k-font-ui);color:#b6c6cf;cursor:pointer}
+.squad-roster-item .squad-portrait{width:58px;height:58px}
+.squad-roster-item .palette-caption>span{overflow-wrap:anywhere}
+.squad-roster-item strong{font-size:20px;font-weight:400;color:#d5e3eb;margin-left:auto;font-variant-numeric:tabular-nums}
+.squad-roster-item:hover{background:#b5ced409;border-color:#b5ced433}
+.squad-roster-item[aria-pressed=true]{border-color:#c4d9e066;background:linear-gradient(90deg,#bdcfd416,transparent);box-shadow:inset 2px 0 #d8e8ef;color:#fff}
+.squad-empty{padding:6px}
+.squad-total{display:flex;flex-direction:column;gap:4px;text-align:right;font-variant-numeric:tabular-nums}
+.squad-total strong{font:32px/1 var(--k-font-display);color:#e4e9ee}
+.squad-total span{font-size:13px;color:#8d9da9;white-space:nowrap}
+@media(max-width:1500px){.squad-editor-body{grid-template-columns:260px minmax(200px,1fr) 320px}.squad-editor .deployment-toolbar{gap:8px;padding-inline:10px}}
+
+.squad-overlay{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.squad-overlay[hidden],.squad-badge[hidden]{display:none!important}
+.squad-overlay canvas{position:absolute;width:100%;height:100%;pointer-events:none}
+/* Match toolkit tooltip surfaces without attaching tooltip behavior. */
+.squad-badge{--squad-side:#9fbdd6;position:absolute;left:0;top:0;translate:-50% -50%;display:block;min-width:80px;box-sizing:border-box;pointer-events:auto;border:0;border-radius:0;background:linear-gradient(90deg,transparent,#000 30px,#000 calc(100% - 30px),transparent);box-shadow:none;color:var(--k-cream);padding:7.9px 34px 5.1px;text-align:center;font:14px/1 var(--k-font-ui);font-variant-numeric:tabular-nums;cursor:pointer}
+.squad-badge::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,#fff 30px) left top / calc(50% - 9px) 1px no-repeat,linear-gradient(90deg,#fff,transparent calc(100% - 1px)) right top / calc(50% - 9px) 1px no-repeat,linear-gradient(90deg,transparent,#fff 30px,#fff calc(100% - 30px),transparent) left bottom / 100% 1px no-repeat}
+.squad-badge::after{content:'';position:absolute;top:0;left:50%;width:6px;height:6px;border:1px solid #fff;background:var(--squad-side);transform:translate(-50%,-50%) rotate(45deg);pointer-events:none}
+.squad-badge.side-1{--squad-side:#d39a91}
+.squad-badge:hover{color:#fff}
+.squad-badge.selected::after{background:#fff;box-shadow:0 0 7px #ffffff80}
+.squad-badge.selected{color:#fff}
+.squad-badge:focus-visible{outline:1px solid #d5dfef;outline-offset:3px}
+
+.squad-parameter .k-dropdown{width:100%;min-width:0}
+.squad-parameter .k-dropdown-trigger{font-size:17px}
+
+.squad-parameters .squad-order,.squad-parameters .squad-targetPriority,.squad-parameters .squad-spellPriority{grid-column:1/-1}
+.squad-order .k-dropdown-trigger,.squad-targetPriority .k-dropdown-trigger,.squad-spellPriority .k-dropdown-trigger{white-space:normal;text-align:left;line-height:1.2}
+.squad-order .k-dropdown-menu,.squad-targetPriority .k-dropdown-menu,.squad-spellPriority .k-dropdown-menu{width:100%;min-width:0}
+
+.squad-parameters .squad-count{grid-column:1/-1}
+.squad-count .k-stepper{width:100%;gap:2px}
+.squad-count .k-stepper-button{flex-basis:38px;width:38px;height:44px;font-size:15px}
+.squad-count .k-stepper-button::before{width:27px;height:27px}
+.squad-count .k-field-box{flex:1;min-width:0;width:auto;padding-inline:4px;margin-inline:6px}
+
+/* Army library controls stay with their army card. */
+.deployment-ui.menu .preset-item { gap:10px; padding:14px 10px; cursor:default; }
+.deployment-ui.menu .preset-item.dragging { opacity:.4; }
+.deployment-ui.menu .preset-thumb { width:70px; max-width:70px; }
+.deployment-ui.menu .preset-info { flex:1; min-width:0; }
+.preset-card-actions { display:flex; flex-direction:column; gap:6px; flex:none; }
+.preset-card-actions button { display:grid; place-items:center; width:28px; height:30px; padding:0; border:1px solid #abbfce33; background:transparent; color:#bcc7d0; font:20px/1 var(--k-font-ui); }
+.preset-card-actions button:hover { background:#c8dbeb15; color:#fff; }
+.preset-create-slot { list-style:none; flex:none; }
+.preset-create-slot button { display:grid; place-items:center; width:100%; min-height:108px; border:1px dashed #abbfce55; background:#b8d0df04; color:#bcc7d0; font:40px/1 var(--k-font-ui); }
+.preset-create-slot button:hover { border-color:#d7e6ee; background:#bfd7e215; }
+.deployment-ui.menu .menu-footer { position:relative; justify-content:center; }
+.deployment-ui.menu .menu-error { position:absolute; left:24px; bottom:0; margin:0; font-size:14px; }
+.deployment-ui.menu .preset-briefing { padding-bottom:28px; }
+
+.army-delete-modal .settings-window { width:min(560px,100%); }
+.army-delete-modal #army-delete-message { margin:0; color:#c1ccd5; overflow-wrap:anywhere; }
+.army-delete-modal .modal-actions { display:flex; flex-wrap:wrap; gap:16px; }
+.army-delete-modal .modal-actions .k-btn { min-width:160px; }
+.army-delete-modal .army-delete-confirm { color:#dfa39c; }
+
+.deployment-ui.menu .preset-item { touch-action:none; user-select:none; }
+.deployment-ui.menu .preset-item.dragging { cursor:grabbing; }
+
+
+
+.deployment-ui.menu { position:relative; }
+.deployment-ui.menu .preset-list { position:relative; }
+.deployment-ui.menu .preset-item.dragging { opacity:1; border:1px dashed #b9d5e566; background:#bfd7e209; box-shadow:none; }
+.deployment-ui.menu .preset-item.dragging > * { visibility:hidden; }
+.deployment-ui.menu .preset-drag-ghost { position:absolute; top:0; left:0; z-index:50; margin:0; box-sizing:border-box; pointer-events:none; opacity:1; border-color:#deedf1aa; background:linear-gradient(110deg,#24333e,#10191f); box-shadow:0 16px 36px #0009,0 0 0 1px #b9d5e533; transition:none; will-change:transform; }
+.deployment-ui.menu.army-reordering,.deployment-ui.menu.army-reordering * { cursor:grabbing!important; }
+/* Squad controls compose the same fields, frames and sliders as settings. */
+.squad-library>.squad-roster{border-top:0;padding:0;min-height:0;width:100%}
+.squad-library .squad-list{max-height:none;flex:1}
+.squad-create-slot{margin-top:12px}
+.squad-selection>.squad-selection-units{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:12px 8px;width:100%;padding:8px 0}
+.squad-unit-chip{display:flex;flex-direction:column;align-items:center;min-width:48px;gap:2px;color:#c9d5df;font-size:14px;font-variant-numeric:tabular-nums}
+.squad-unit-chip .squad-portrait{width:48px;height:48px}
+.squad-editor .squad-edit-composition{display:flex;min-height:52px;max-width:100%;width:240px;margin:24px auto 4px;font-size:19px;color:#e3e6ed}
+.squad-composition{position:absolute;inset:0;z-index:40}
+.squad-composition .squad-composition-window{width:min(1280px,100%);height:min(940px,100%);padding:28px 34px;gap:18px}
+.squad-composition-heading{position:relative;flex:none;text-align:center;padding:0 52px 14px;border-bottom:1px solid #899bb338}
+.squad-composition-heading .deployment-eyebrow{margin-bottom:8px}
+.squad-composition-heading h2{margin:0;font:normal 36px/1.2 var(--k-font-display);color:#e3e6ed;letter-spacing:.05em}
+.squad-composition-heading [data-close-slot]{position:absolute;right:0;top:0}
+.squad-composition-body{display:grid;grid-template-columns:310px minmax(0,1fr);gap:28px;flex:1;min-height:0}
+.squad-composition-library,.squad-composition-roster{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
+.squad-composition-library{border-right:1px solid #899bb326;padding-right:22px}
+.squad-composition .deployment-section-title{font-size:13px;margin:0;flex:none}
+.squad-composition .squad-search{width:100%}
+.squad-composition .squad-search .k-field-box{padding:4px 12px}
+.squad-composition .squad-search input{font-size:17px}
+.squad-composition .palette-item{gap:8px;padding:6px 10px 6px 6px;min-height:74px}
+.squad-composition .palette-item .squad-portrait{width:60px;height:60px}
+.squad-composition .palette-caption{font-size:17px}
+.squad-composition .squad-add-marker{flex:0 0 40px;width:40px;height:40px;margin-right:4px;font-size:20px;pointer-events:none}
+.squad-composition .squad-add-marker::before{width:22px;height:22px}
+.squad-search-empty{margin:0;font-size:14px;line-height:1.5;color:#8c9cae}
+.squad-composition-direction{display:flex;align-items:center;justify-content:center;gap:12px;flex:none;font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#92a0b4}
+.squad-composition-direction::before,.squad-composition-direction::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#899bb338)}
+.squad-composition-direction::after{transform:rotate(180deg)}
+.squad-composition-groups{position:relative;overflow:auto;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:#707b8d transparent;padding:0 6px 0 0}
+.squad-composition-group{display:grid;grid-template-columns:180px minmax(0,1fr) 30px;align-items:center;gap:18px;padding:8px;margin-bottom:6px;border:1px solid transparent;border-bottom-color:#899bb326;background:none}
+.squad-composition .k-stepper-button{flex-basis:38px;width:38px;height:44px}
+.squad-composition .k-stepper-button::before{width:26px;height:26px}
+.squad-composition-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:280px;text-align:center;color:#8c9cae}
+.squad-composition-empty>span{font-size:42px;color:#768398}
+.squad-composition-empty strong{font:normal 25px var(--k-font-display);color:#c1ccd8}
+.squad-composition-empty p{font-size:15px;margin:0}
+.squad-composition-window>.menu-error{flex:none;min-height:0;margin:0;font-size:15px}
+.squad-composition-window>.menu-error:empty{display:none}
+.squad-composition .modal-actions{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-top:18px;margin:0;border-top:1px solid #899bb338}
+.squad-composition-total{display:flex;align-items:baseline;gap:10px;color:#8c9cae;font-size:14px}
+.squad-composition-total strong{font:normal 32px var(--k-font-display);color:#dfe7ee}
+.squad-composition-actions{display:flex;gap:18px}
+.squad-composition .modal-actions .k-btn{min-width:160px;min-height:52px;font-size:20px}
+@media(max-width:1500px){.squad-composition-body{grid-template-columns:270px minmax(0,1fr);gap:20px}}
+
+.squad-composition .squad-composition-close{width:42px;height:42px;flex-basis:42px;font-size:26px;color:#bcc7d0}
+.squad-composition .squad-composition-close::before{width:28px;height:28px}
+.squad-group-figures{position:relative;width:100%;height:82px;cursor:grab;touch-action:none}
+.squad-group-preview{display:block;width:100%;height:82px;pointer-events:none}
+.squad-group-actions.preset-card-actions{align-items:center;justify-content:center}
+.squad-composition-group.dragging{border:1px dashed #b9d5e566;background:#bfd7e209;box-shadow:none}
+.squad-composition-group.dragging>*{visibility:hidden}
+.squad-group-drag-ghost{position:absolute;top:0;left:0;z-index:50;margin:0;box-sizing:border-box;pointer-events:none;border:1px solid #deedf1aa;background:linear-gradient(110deg,#24333e,#10191f);box-shadow:0 16px 36px #0009,0 0 0 1px #b9d5e533;transition:none;will-change:transform}
+.squad-group-reordering,.squad-group-reordering *{cursor:grabbing!important}
+
+.squad-palette-scrollarea{display:grid;grid-template-columns:minmax(0,1fr) 24px;column-gap:16px;flex:1;min-height:0}
+.squad-composition .squad-palette{scrollbar-width:none;overscroll-behavior:contain}
+.squad-composition .squad-palette::-webkit-scrollbar{display:none}
+.squad-composition .squad-palette-scrollbar{width:24px;height:100%;min-height:0}
+
+.squad-group-count,.squad-group-figures{min-width:0}
+.squad-group-count{display:flex;align-items:center;gap:4px}
+.squad-composition .squad-count-field{width:auto;flex:1;min-width:0}
+.squad-group-count .k-stepper-button{font-size:15px}
+.squad-composition .squad-count-field input{font-size:20px;text-align:center;padding-inline:0}
+.squad-composition .squad-count-field .k-field-box{padding:4px 10px}
+
+.squad-roster-card{display:flex;align-items:center;gap:8px;min-height:76px}
+.squad-roster-card .squad-roster-item{flex:1;min-width:0;min-height:76px}
+.squad-roster-card .preset-card-actions{flex:none}
+.squad-roster-units{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px}
+.squad-roster-units .squad-portrait{width:40px;height:40px}
+.squad-roster-units .squad-unit-chip{min-width:40px;font-size:12px}
+.squad-create-slot button{min-height:76px;height:76px}
+
+.squad-roster-card{position:relative;border:1px solid transparent;border-bottom-color:#c3d4de12;gap:0}
+.squad-roster-card.selected{border-color:#c4d9e066;background:linear-gradient(90deg,#bdcfd416,transparent);box-shadow:inset 2px 0 #d8e8ef}
+.squad-roster-card .squad-roster-item,.squad-roster-card .squad-roster-item[aria-pressed=true]{border:0;box-shadow:none;background:none}
+.squad-roster-card>.preset-card-actions{padding:6px 8px 6px 4px;align-self:center}
+.squad-roster-units{width:100%;gap:8px;padding:8px 6px;align-items:center}
+.squad-roster-pack{display:flex;flex:1 1 44px;min-width:40px;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:#c9d5df;min-height:58px}
+.squad-roster-pack-art{display:flex;width:100%;height:44px;align-items:center;padding-right:28px}
+.squad-roster-pack-art .squad-portrait{width:38px;height:44px;flex:none;margin-right:calc((100% - 10px) / var(--pack-size) - 38px)}
+.squad-roster-pack-art{display:grid;grid-template-columns:repeat(var(--pack-size),minmax(0,1fr));max-width:calc(var(--pack-size)*38px);padding-right:28px;box-sizing:border-box}
+.squad-roster-pack-art .squad-portrait{grid-row:1;margin:0}
+
+.squad-groups-scrollarea{display:grid;grid-template-columns:minmax(0,1fr) 24px;column-gap:12px;flex:1;min-height:0}
+.squad-composition .squad-composition-groups{scrollbar-width:none;overscroll-behavior:contain}
+.squad-composition-groups::-webkit-scrollbar{display:none}
+.squad-composition .squad-groups-scrollbar{width:24px;height:100%;min-height:0}
+
+.squad-roster-scrollarea{display:grid;grid-template-columns:minmax(0,1fr) 24px;column-gap:12px;flex:1;min-height:0}
+.squad-library .squad-list{scrollbar-width:none;overscroll-behavior:contain}
+.squad-library .squad-list::-webkit-scrollbar{display:none}
+.squad-editor .squad-roster-scrollbar{width:24px;height:100%;min-height:0}
+/* Reclaim both the scrollbar column and its gap when the content fits. */
+.squad-roster-scrollarea:has(>.squad-roster-scrollbar[hidden]),
+.squad-palette-scrollarea:has(>.squad-palette-scrollbar[hidden]),
+.squad-groups-scrollarea:has(>.squad-groups-scrollbar[hidden]){grid-template-columns:minmax(0,1fr);column-gap:0}
+
+.army-library-scrollarea{display:grid;grid-template-columns:minmax(0,1fr) 24px;column-gap:12px;flex:1;min-height:0}
+.deployment-ui .army-library-scrollarea>.preset-list{scrollbar-width:none;padding-right:0}
+.army-library-scrollarea>.preset-list::-webkit-scrollbar{display:none}
+.deployment-ui .army-library-scrollbar{width:24px;height:100%;min-height:0}
+.army-library-scrollarea:has(>.army-library-scrollbar[hidden]){grid-template-columns:minmax(0,1fr);column-gap:0}
+/* Opponents stay in the army library; one occupied slot shows a single field. */
+.battle-slots { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:32px; flex:none; }
+.battle-slot { display:flex; min-width:0; border:1px solid #b5c5ce30; background:#0a111699; }
+.battle-slot.active { border-color:currentColor; background:#b8d0df0b; box-shadow:inset 0 -2px currentColor; }
+.battle-slot-select { flex:1; min-width:0; padding:14px 18px; color:inherit; text-align:left; background:transparent; border:0; }
+.battle-slot-select:focus-visible,.battle-slot-remove:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.battle-slot-card { display:flex; align-items:center; gap:16px; min-height:64px; }
+.battle-slot-card .preset-info { display:flex; flex-direction:column; min-width:0; }
+.battle-slot-thumb { width:64px; height:64px; object-fit:contain; flex:none; }
+.battle-slot-remove { align-self:center; margin-right:12px; background:transparent; border:1px solid #b5c5ce30; color:#aab8c3; font-size:25px; width:32px; height:36px; }
+.preset-preview.preview-mirrored { transform:scaleX(-1); }
+.battle-slot.army-right .battle-slot-thumb { transform:scaleX(-1); }
+@media(max-width:1100px) { .battle-slots { gap:14px; } .battle-slot-select { padding:10px; } .battle-slot-card { gap:8px; } .battle-slot-card .preset-name { font-size:20px; } .battle-slot-thumb { width:44px; height:44px; } }
+
+.battle-preview-empty { color:#8c9ca8; font-size:18px; text-align:center; }
+
+/* Selected-army removal uses a diamond frame with an upright symbol. */
+.battle-slot-remove { position:relative; width:36px; height:36px; padding:0; border:0; background:transparent; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.battle-slot-remove::before { content:''; position:absolute; width:24px; height:24px; border:1px solid currentColor; transform:rotate(45deg); opacity:.45; pointer-events:none; }
+.battle-slot-remove:hover::before,
+.battle-slot-remove:focus-visible::before { opacity:1; background:#c8dbeb0d; }
+
+.squad-editor .squad-ranged-orders-start { border-top:1px solid #b5c5ce30; margin-top:6px; }

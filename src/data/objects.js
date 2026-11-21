@@ -1,7 +1,7 @@
 /**
  * Объекты: сущности боя, которые стоят на клетке. Бойцы живут отдельно, в config/units.json.
  *
- * Объект занимает объём клетки, поэтому великан в эту клетку не входит, а стрела в него пропадает.
+ * Объект занимает объём клетки (малые лиственные деревья) или квадрат 2×2 (дуб), блокируя движение и стрелы.
  * Стороны, хода, атаки и смерти у него нет. В редакторе пресетов он не выбирается.
  * Сейчас это деревья. Кусты декора сюда не входят: они только картинка и слот не занимают (ui/decor.js).
  *
@@ -12,7 +12,7 @@
  */
 
 import { appendObjects } from './units.js';
-import { TREE_LARGE_TYPE, TREE_SMALL_TYPE } from './trees.js';
+import { TREE_LARGE_TYPE, TREE_SMALL_TYPES, TREE_OLD_TYPES, TREE_LARGE_FOOTPRINT } from './trees.js';
 
 /**
  * Текст на русском и английском. Показывается через ключи object.<id> и object.<id>.description.
@@ -29,12 +29,13 @@ import { TREE_LARGE_TYPE, TREE_SMALL_TYPE } from './trees.js';
  * @property {string} body Из чего объект для картинки удара. У дерева wood. Сейчас деревья урона не получают.
  * @property {number} volume Объём в единицах клетки. 1 — один слот из трёх, равен объёму клетки — клетка целиком.
  * @property {number} scale Масштаб спрайта относительно обычного юнита.
+ * @property {string} [spriteSet] Общая папка спрайта для разных возрастов дерева.
  */
 
 const CONFIG_URL = new URL('../../config/objects.json', import.meta.url);
 const LOCALES = ['ru', 'en'];
 /** Поля записи. Оружие, здоровье и черты остаются у юнита. */
-const OBJECT_FIELDS = new Set(['id', 'name', 'description', 'body', 'volume', 'scale']);
+const OBJECT_FIELDS = new Set(['id', 'name', 'description', 'body', 'volume', 'scale', 'spriteSet']);
 
 /** @type {FieldObject[]} Пуст до loadObjectConfig. */
 export const OBJECT_TYPE_LIST = [];
@@ -94,6 +95,7 @@ export async function loadObjectConfig() {
 function toBattleType(object) {
 	return {
 		id: object.id,
+		spriteSet: object.spriteSet,
 		name: object.name,
 		description: object.description,
 		body: object.body,
@@ -104,6 +106,7 @@ function toBattleType(object) {
 		special: [],
 		weapons: [],
 		volume: object.volume,
+		footprint: object.id === TREE_LARGE_TYPE ? TREE_LARGE_FOOTPRINT : 1,
 		scale: object.scale,
 		neutral: true,
 	};
@@ -131,7 +134,7 @@ function parseObjectConfig(data) {
 		ids.add(object.id);
 		objects.push(object);
 	}
-	for (const required of [TREE_SMALL_TYPE, TREE_LARGE_TYPE]) {
+	for (const required of [...TREE_SMALL_TYPES, ...TREE_OLD_TYPES, TREE_LARGE_TYPE]) {
 		if (!ids.has(required)) throw new Error(`Конфиг объектов: нет типа ${required}`);
 	}
 	return objects;
@@ -152,6 +155,7 @@ function parseObject(raw, index) {
 	if (scale <= 0) throw new Error(`${path}.scale: нужно число больше 0`);
 	return {
 		id: requireString(source.id, `${path}.id`, /^[a-z][a-z0-9_]*$/),
+		...(source.spriteSet === undefined ? {} : { spriteSet: requireString(source.spriteSet, `${path}.spriteSet`, /^[a-z][a-z0-9_]*$/) }),
 		name: requireLocalized(source.name, `${path}.name`),
 		description: requireLocalized(source.description, `${path}.description`),
 		body: requireString(source.body, `${path}.body`, /^[a-z]+$/),

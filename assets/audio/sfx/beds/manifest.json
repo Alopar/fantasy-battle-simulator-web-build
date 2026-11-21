@@ -1,0 +1,445 @@
+{
+  "provider": "Derived from project SFX; source licenses remain applicable",
+  "files": [
+    {
+      "file": "impact_metal_0.ogg",
+      "source": "assets/audio/sfx/melee/metal_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_metal_1.ogg",
+      "source": "assets/audio/sfx/melee/metal_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_metal_2.ogg",
+      "source": "assets/audio/sfx/melee/metal_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_metal_3.ogg",
+      "source": "assets/audio/sfx/melee/metal_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_metal_4.ogg",
+      "source": "assets/audio/sfx/melee/metal_004.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_wood_0.ogg",
+      "source": "assets/audio/sfx/melee/wood_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_wood_1.ogg",
+      "source": "assets/audio/sfx/melee/wood_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_wood_2.ogg",
+      "source": "assets/audio/sfx/melee/wood_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_wood_3.ogg",
+      "source": "assets/audio/sfx/melee/wood_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_wood_4.ogg",
+      "source": "assets/audio/sfx/melee/wood_004.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_body_0.ogg",
+      "source": "assets/audio/sfx/melee/body_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_body_1.ogg",
+      "source": "assets/audio/sfx/melee/body_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_body_2.ogg",
+      "source": "assets/audio/sfx/melee/body_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_body_3.ogg",
+      "source": "assets/audio/sfx/melee/body_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_body_4.ogg",
+      "source": "assets/audio/sfx/melee/body_004.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_heavy_0.ogg",
+      "source": "assets/audio/sfx/melee/heavy_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_heavy_1.ogg",
+      "source": "assets/audio/sfx/melee/heavy_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_heavy_2.ogg",
+      "source": "assets/audio/sfx/melee/heavy_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_heavy_3.ogg",
+      "source": "assets/audio/sfx/melee/heavy_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "impact_heavy_4.ogg",
+      "source": "assets/audio/sfx/melee/heavy_004.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "arrow_landing_0.ogg",
+      "source": "assets/audio/sfx/actions/arrow_flyby_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrows_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrows_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrows_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrows_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrows_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrows_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrow_hit_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrow_hit_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrow_hit_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrow_hit_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_arrow_hit_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_arrow_hit_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_ignite_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_ignite_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_ignite_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_ignite_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_ignite_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_ignite_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_fireball_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_fireball_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_fireball_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_fireball_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_fireball_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_fireball_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_explosion_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_explosion_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_explosion_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_explosion_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_explosion_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_explosion_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_buff_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_buff_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_buff_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_buff_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_buff_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_buff_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_summon_0.ogg",
+      "source": "assets/audio/sfx/actions/magic_summon_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_summon_1.ogg",
+      "source": "assets/audio/sfx/actions/magic_summon_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "magic_summon_2.ogg",
+      "source": "assets/audio/sfx/actions/magic_summon_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "fire_storm_0.ogg",
+      "source": "assets/audio/sfx/actions/fire_storm_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "fire_storm_1.ogg",
+      "source": "assets/audio/sfx/actions/fire_storm_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "fire_storm_2.ogg",
+      "source": "assets/audio/sfx/actions/fire_storm_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "breath_0.ogg",
+      "source": "assets/audio/sfx/actions/breath_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "breath_1.ogg",
+      "source": "assets/audio/sfx/actions/breath_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "breath_2.ogg",
+      "source": "assets/audio/sfx/actions/breath_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "breath_3.ogg",
+      "source": "assets/audio/sfx/actions/breath_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bow_0.ogg",
+      "source": "assets/audio/sfx/actions/bow_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bow_1.ogg",
+      "source": "assets/audio/sfx/actions/bow_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bow_2.ogg",
+      "source": "assets/audio/sfx/actions/bow_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bow_3.ogg",
+      "source": "assets/audio/sfx/actions/bow_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "swing_0.ogg",
+      "source": "assets/audio/sfx/actions/swing_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "swing_1.ogg",
+      "source": "assets/audio/sfx/actions/swing_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "swing_2.ogg",
+      "source": "assets/audio/sfx/actions/swing_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "swing_3.ogg",
+      "source": "assets/audio/sfx/actions/swing_003.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "swing_4.ogg",
+      "source": "assets/audio/sfx/actions/swing_004.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bite_0.ogg",
+      "source": "assets/audio/sfx/actions/bite_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bite_1.ogg",
+      "source": "assets/audio/sfx/actions/bite_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "bite_2.ogg",
+      "source": "assets/audio/sfx/actions/bite_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "claw_0.ogg",
+      "source": "assets/audio/sfx/actions/claw_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "claw_1.ogg",
+      "source": "assets/audio/sfx/actions/claw_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "claw_2.ogg",
+      "source": "assets/audio/sfx/actions/claw_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_human_0.ogg",
+      "source": "assets/audio/sfx/actions/death_human_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_human_1.ogg",
+      "source": "assets/audio/sfx/actions/death_human_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_human_2.ogg",
+      "source": "assets/audio/sfx/actions/death_human_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_bone_0.ogg",
+      "source": "assets/audio/sfx/actions/death_bone_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_bone_1.ogg",
+      "source": "assets/audio/sfx/actions/death_bone_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_bone_2.ogg",
+      "source": "assets/audio/sfx/actions/death_bone_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_zombie_0.ogg",
+      "source": "assets/audio/sfx/actions/death_zombie_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_zombie_1.ogg",
+      "source": "assets/audio/sfx/actions/death_zombie_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_zombie_2.ogg",
+      "source": "assets/audio/sfx/actions/death_zombie_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_wyrm_0.ogg",
+      "source": "assets/audio/sfx/actions/death_wyrm_000.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_wyrm_1.ogg",
+      "source": "assets/audio/sfx/actions/death_wyrm_001.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "death_wyrm_2.ogg",
+      "source": "assets/audio/sfx/actions/death_wyrm_002.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "step_0.ogg",
+      "source": "assets/audio/sfx/movement/step_0.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "step_1.ogg",
+      "source": "assets/audio/sfx/movement/step_1.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "step_2.ogg",
+      "source": "assets/audio/sfx/movement/step_2.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "step_3.ogg",
+      "source": "assets/audio/sfx/movement/step_3.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "hoof_0.ogg",
+      "source": "assets/audio/sfx/movement/hoof_0.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "hoof_1.ogg",
+      "source": "assets/audio/sfx/movement/hoof_1.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "hoof_2.ogg",
+      "source": "assets/audio/sfx/movement/hoof_2.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "hoof_3.ogg",
+      "source": "assets/audio/sfx/movement/hoof_3.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "heavy_step_0.ogg",
+      "source": "assets/audio/sfx/movement/heavy_step_0.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "heavy_step_1.ogg",
+      "source": "assets/audio/sfx/movement/heavy_step_1.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "heavy_step_2.ogg",
+      "source": "assets/audio/sfx/movement/heavy_step_2.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    },
+    {
+      "file": "heavy_step_3.ogg",
+      "source": "assets/audio/sfx/movement/heavy_step_3.ogg",
+      "processing": "softened onset, low-pass smoothing, RMS 0.09 target, peak <=0.65, mono 24kHz; overlap performed at runtime"
+    }
+  ]
+}

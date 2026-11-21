@@ -1,0 +1,8 @@
+{
+  "magicDirections": [
+    {"id":"conjuration","name":{"ru":"Призывание","en":"Conjuration"},"description":{"ru":"Создание и призыв существ.","en":"Creating and summoning creatures."}},
+    {"id":"evocation","name":{"ru":"Воплощение","en":"Evocation"},"description":{"ru":"Воплощение разрушительной магической энергии.","en":"Manifesting destructive magical energy."}},
+    {"id":"enchantment","name":{"ru":"Зачарование","en":"Enchantment"},"description":{"ru":"Магическое воздействие, усиление и защита.","en":"Magical influence, enhancement and protection."}},
+    {"id":"edict","name":{"ru":"Эдикт","en":"Edict"},"description":{"ru":"Глобальная магия, запланированная при подготовке армии.","en":"Battlefield-wide magic scheduled during army preparation."}}
+  ]
+}

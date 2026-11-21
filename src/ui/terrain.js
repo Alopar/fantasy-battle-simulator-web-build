@@ -1,16 +1,37 @@
 /** Continuous visual terrain. The simulation rectangle is exactly flat at y=0. */
 import * as THREE from '../vendor/three.module.js';
 import { createRng } from '../core/rng.js';
+import { hashUnit } from '../core/hash.js';
 import { addAtmosphere } from './atmosphere.js';
+import { createTerrainMaterial } from './terrainMaterial.js';
+import { terrainSunVisibility } from './daylight.js';
 
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-/** Nonuniform axis: bounded subdivision inside the field, progressively coarser outside. */
-function axis(length, reach) {
-	const outside = [3];
-	let d = 3;
-	while (d < reach) { d = Math.min(reach, d * 1.38 + 2); outside.push(d); }
-	const cells = Math.min(80, Math.ceil(length));
+/** Seeded, nonperiodic value noise with smooth derivatives at lattice boundaries. */
+function terrainNoise(x, z, seed) {
+	const ix = Math.floor(x), iz = Math.floor(z);
+	const fx = x - ix, fz = z - iz;
+	const fade = (v) => v * v * v * (v * (v * 6 - 15) + 10);
+	const u = fade(fx), v = fade(fz);
+	const a = hashUnit(ix ^ seed, iz), b = hashUnit((ix + 1) ^ seed, iz);
+	const c = hashUnit(ix ^ seed, iz + 1), d = hashUnit((ix + 1) ^ seed, iz + 1);
+	return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+}
+
+/** Keep hill-sized detail through the woodland; reserve only the final eight samples for the fog skirt. */
+function axis(length, reach, scale) {
+	const outside = [];
+	const detailedReach = Math.min(reach, scale * 12);
+	for (let i = 0; i < 40; i++) {
+		const start = Math.min(3, detailedReach);
+		const d = start + (detailedReach - start) * i / 39;
+		if (d > 0 && d <= reach && outside[outside.length - 1] !== d) outside.push(d);
+	}
+	if (reach > detailedReach) for (let i = 1; i <= 8; i++) {
+		outside.push(detailedReach * Math.pow(reach / detailedReach, i / 8));
+	}
+	const cells = Math.min(60, Math.ceil(length));
 	return [...outside.slice().reverse().map((v) => -v),
 		...Array.from({ length: cells + 1 }, (_, i) => length * i / cells),
 		...outside.map((v) => length + v)];
@@ -25,17 +46,31 @@ export function planTerrain(field, seed, reach) {
 	const rng = createRng((seed ^ 0x6c616e64) >>> 0);
 	const phase = Array.from({ length: 4 }, () => rng.float() * Math.PI * 2);
 	const scale = Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16));
-	const amplitude = Math.max(3, Math.min(10, scale * 0.22));
-	const xs = axis(field.width, reach);
-	const zs = axis(field.height, reach);
+	const amplitude = Math.max(5, Math.min(24, scale * 0.48));
+	const xs = axis(field.width, reach, scale);
+	const zs = axis(field.height, reach, scale);
 	const height = (x, z) => {
 		const dx = Math.max(-x, x - field.width, 0);
 		const dz = Math.max(-z, z - field.height, 0);
-		const blend = smooth((Math.hypot(dx, dz) - 3) / (scale * 0.8));
-		const hills = 0.52 + 0.23 * Math.sin(x / scale + phase[0]) * Math.cos(z / (scale * 1.3) + phase[1])
-			+ 0.16 * Math.sin((x + z) / (scale * 0.65) + phase[2])
-			+ 0.09 * Math.cos((x - z) / (scale * 0.43) + phase[3]);
-		return blend * amplitude * hills;
+		const distance = Math.hypot(dx, dz);
+		const blend = smooth((distance - 3) / (scale * 1.45));
+		if (blend === 0) return 0;
+		const px = x / scale + phase[0] * 113, pz = z / scale + phase[1] * 127;
+		const noise = (x, z, salt) => terrainNoise(x, z, (seed ^ salt) >>> 0);
+		// Warp coordinates at a broad scale so contours do not follow lattice rows.
+		const wx = px + (noise(px * 0.22, pz * 0.22, 0x77617270) - 0.5) * 2.4;
+		const wz = pz + (noise(px * 0.22 + 37, pz * 0.22 - 19, 0x62656e64) - 0.5) * 2.4;
+		const local = noise(wx * 0.72, wz * 0.72, 0x68696c6c) * 0.72
+			+ noise(wx * 1.37 + wz * 0.53, wz * 1.37 - wx * 0.53, 0x64657461) * 0.28;
+		// Larger, taller formations rise beyond the clearing. Remapping leaves broad low valleys.
+		const regional = noise(wx * 0.23, wz * 0.23, 0x72656769) * 0.55
+			+ noise(wx * 0.41 - wz * 0.17, wz * 0.41 + wx * 0.17, 0x76616c65) * 0.30
+			+ noise(wx * 0.79 + wz * 0.31, wz * 0.79 - wx * 0.31, 0x72696467) * 0.15;
+		const massif = Math.pow(Math.max(0, (regional - 0.22) / 0.60), 1.7);
+		const farMix = smooth((distance - scale * 1.35) / (scale * 5.0));
+		const nearbyHills = 0.14 + local * local * 1.05;
+		const distantHills = 0.05 + local * 0.45 + massif * 2.6;
+		return blend * amplitude * (nearbyHills * (1 - farMix) + distantHills * farMix);
 	};
 	const heights = new Float32Array(xs.length * zs.length);
 	for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
@@ -58,43 +93,17 @@ export function planTerrain(field, seed, reach) {
 	return { xs, zs, heights, heightAt, phase };
 }
 
-/** Small repeating detail texture; its memory use does not depend on field dimensions. */
-function groundTexture(seed) {
-	const rng = createRng((seed ^ 0x67726173) >>> 0);
-	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = 256;
-	const ctx = canvas.getContext('2d');
-	const pixels = ctx.createImageData(256, 256);
-	for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-		const i = (y * 256 + x) * 4;
-		const grain = rng.float() * 16;
-		const patch = Math.sin(x * Math.PI / 128) * Math.cos(y * Math.PI / 64) * 7;
-		pixels.data.set([216 + grain + patch, 224 + grain + patch, 202 + grain + patch, 255], i);
-	}
-	ctx.putImageData(pixels, 0, 0);
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
-	texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-	texture.anisotropy = 4;
-	return texture;
-}
-
 /** @param {{width:number,height:number}} field
  * @param {{seed:number,reach:number}} options
  */
 export function createTerrain(field, { seed, reach }) {
 	const plan = planTerrain(field, seed, reach);
-	const { xs, zs, heights, phase } = plan;
-	const positions = [], colors = [], uvs = [], indices = [];
-	const grass = new THREE.Color(0x99b573), soil = new THREE.Color(0xb2a47c), color = new THREE.Color();
+	const { xs, zs, heights } = plan;
+	const positions = [], indices = [], sunlight = [];
 	for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
 		const x = xs[i], z = zs[j];
 		positions.push(x, heights[j * xs.length + i], z);
-		uvs.push(x / 7, z / 7);
-		const patch = smooth(0.4 + 0.32 * Math.sin(x * 0.12 + phase[0]) * Math.cos(z * 0.1 + phase[1])
-			+ 0.25 * Math.sin((x + z) * 0.037 + phase[2]));
-		color.copy(grass).lerp(soil, patch * 0.75);
-		colors.push(color.r, color.g, color.b);
+		sunlight.push(terrainSunVisibility(plan.heightAt, x, z));
 		if (i < xs.length - 1 && j < zs.length - 1) {
 			const a = j * xs.length + i, b = a + 1, c = a + xs.length, d = c + 1;
 			indices.push(a, c, b, b, c, d);
@@ -102,20 +111,20 @@ export function createTerrain(field, { seed, reach }) {
 	}
 	const geometry = new THREE.BufferGeometry();
 	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-	geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+	geometry.setAttribute('aTerrainSun', new THREE.Float32BufferAttribute(sunlight, 1));
 	geometry.setIndex(indices);
 	geometry.computeVertexNormals();
-	const texture = groundTexture(seed);
-	const material = new THREE.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 1 });
+	const surface = createTerrainMaterial(seed, field);
+	const material = surface.material;
 	const mesh = new THREE.Mesh(geometry, material);
 	const grid = createGrid(field);
 	const group = new THREE.Group();
 	group.add(mesh, grid);
 	return {
-		group, heightAt: plan.heightAt,
+		group, heightAt: plan.heightAt, ready: surface.ready,
+		update(time) { surface.update(time); },
 		setGridVisible(visible) { grid.visible = visible; },
-		dispose() { geometry.dispose(); material.dispose(); texture.dispose(); grid.geometry.dispose(); grid.material.dispose(); },
+		dispose() { geometry.dispose(); surface.dispose(); grid.geometry.dispose(); grid.material.dispose(); },
 	};
 }
 
@@ -123,7 +132,9 @@ export function createTerrain(field, { seed, reach }) {
 function createGrid(field) {
 	const geometry = new THREE.PlaneGeometry(field.width, field.height);
 	const material = new THREE.ShaderMaterial({
-		uniforms: { uField: { value: new THREE.Vector2(field.width, field.height) } },
+		uniforms: {
+			uField: { value: new THREE.Vector2(field.width, field.height) },
+		},
 		vertexShader: `varying vec2 vCell;
 		uniform vec2 uField;
 		void main() { vCell = uv * uField; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -135,8 +146,9 @@ function createGrid(field) {
 			float line = 1.0 - min(smoothstep(0.0, footprint.x * 1.2, edge.x), smoothstep(0.0, footprint.y * 1.2, edge.y));
 			vec2 border = min(vCell, uField - vCell) / footprint;
 			float outline = 1.0 - smoothstep(0.0, 1.8, min(border.x, border.y));
-			float fade = 1.0 - smoothstep(0.12, 0.65, max(footprint.x, footprint.y));
-			gl_FragColor = vec4(0.12, 0.18, 0.08, max(line * 0.32 * fade, outline * 0.65));
+			// The battlefield lies at y=0: one uniform fade for the entire grid.
+			float fade = 1.0 - smoothstep(18.0, 80.0, cameraPosition.y);
+			gl_FragColor = vec4(0.12, 0.18, 0.08, max(line * 0.32, outline * 0.45) * fade);
 		}`,
 		transparent: true, depthWrite: false,
 		polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,

@@ -1,7 +1,34 @@
 {
+	"groups": [
+		{
+			"id": "physical",
+			"name": {
+				"ru": "Физический",
+				"en": "Physical"
+			},
+			"color": "#8B3038"
+		},
+		{
+			"id": "natural",
+			"name": {
+				"ru": "Природный",
+				"en": "Natural"
+			},
+			"color": "#D98232"
+		},
+		{
+			"id": "mystic",
+			"name": {
+				"ru": "Мистический",
+				"en": "Mystical"
+			},
+			"color": "#9BD8FF"
+		}
+	],
 	"damageTypes": [
 		{
 			"id": "piercing",
+			"group": "physical",
 			"name": {
 				"ru": "Колющий",
 				"en": "Piercing"
@@ -9,10 +36,12 @@
 			"description": {
 				"ru": "Физический урон, который пронзает.",
 				"en": "Physical damage that pierces."
-			}
+			},
+			"color": "#D5D7DC"
 		},
 		{
 			"id": "slashing",
+			"group": "physical",
 			"name": {
 				"ru": "Рубящий",
 				"en": "Slashing"
@@ -20,10 +49,12 @@
 			"description": {
 				"ru": "Физический урон, который рассекает.",
 				"en": "Physical damage that cuts."
-			}
+			},
+			"color": "#D5D7DC"
 		},
 		{
 			"id": "bludgeoning",
+			"group": "physical",
 			"name": {
 				"ru": "Дробящий",
 				"en": "Bludgeoning"
@@ -31,10 +62,51 @@
 			"description": {
 				"ru": "Физический урон, который дробит.",
 				"en": "Physical damage that crushes."
-			}
+			},
+			"color": "#D5D7DC"
+		},
+		{
+			"id": "force",
+			"group": "physical",
+			"name": {
+				"ru": "Силовой",
+				"en": "Force"
+			},
+			"description": {
+				"ru": "Разрыв материи взрывом, телекинезом или другим силовым воздействием.",
+				"en": "Matter torn apart by explosions, telekinesis or other force."
+			},
+			"color": "#8B3038"
+		},
+		{
+			"id": "fire",
+			"group": "natural",
+			"name": {
+				"ru": "Огненный",
+				"en": "Fire"
+			},
+			"description": {
+				"ru": "Урон огнём и жаром.",
+				"en": "Damage from fire and heat."
+			},
+			"color": "#FF782D"
+		},
+		{
+			"id": "lightning",
+			"group": "natural",
+			"name": {
+				"ru": "Электрический",
+				"en": "Lightning"
+			},
+			"description": {
+				"ru": "Урон электрическим разрядом.",
+				"en": "Damage from electrical discharge."
+			},
+			"color": "#64D8FF"
 		},
 		{
 			"id": "poison",
+			"group": "natural",
 			"name": {
 				"ru": "Ядовитый",
 				"en": "Poison"
@@ -42,7 +114,80 @@
 			"description": {
 				"ru": "Урон ядом.",
 				"en": "Poison damage."
-			}
+			},
+			"color": "#A4E878"
+		},
+		{
+			"id": "acid",
+			"group": "natural",
+			"name": {
+				"ru": "Кислотный",
+				"en": "Acid"
+			},
+			"description": {
+				"ru": "Урон разъедающими веществами.",
+				"en": "Damage from corrosive substances."
+			},
+			"color": "#287A43"
+		},
+		{
+			"id": "magical",
+			"group": "mystic",
+			"name": {
+				"ru": "Магический",
+				"en": "Magical"
+			},
+			"description": {
+				"ru": "Магическое воздействие: астральный удар, остановка сердца и подобная магия.",
+				"en": "Magical harm such as an astral strike or magically stopping a heart."
+			},
+			"color": "#4676DC"
+		},
+		{
+			"id": "psychic",
+			"group": "mystic",
+			"name": {
+				"ru": "Психический",
+				"en": "Psychic"
+			},
+			"description": {
+				"ru": "Воздействие на разум и психику.",
+				"en": "Damage inflicted on the mind and psyche."
+			},
+			"color": "#F3B4CF"
+		},
+		{
+			"id": "necrotic",
+			"group": "mystic",
+			"name": {
+				"ru": "Некротический",
+				"en": "Necrotic"
+			},
+			"description": {
+				"ru": "Магия смерти и распада.",
+				"en": "Magic of death and decay."
+			},
+			"color": "#A36CDB"
+		},
+		{
+			"id": "divine",
+			"group": "mystic",
+			"name": {
+				"ru": "Божественный",
+				"en": "Divine"
+			},
+			"description": {
+				"ru": "Прямая сила мироздания или воли божеств.",
+				"en": "Direct power of creation or divine will."
+			},
+			"color": "#FFF0B0",
+			"palette": [
+				"#FFF0B0",
+				"#FFFFFF",
+				"#FFD65A",
+				"#FF9A45",
+				"#A9E4FF"
+			]
 		}
 	]
 }
