@@ -54,6 +54,7 @@ export const ru = {
 	'settings.landscapeDistance': 'Дальность ландшафта',
 	'settings.landscapeDistanceHint': 'При меньшей дальности туман быстрее скрывает пейзаж за полем боя.',
 	'settings.terrainDetail': 'Детализация земли',
+	'settings.bakedTerrain': 'Запечённая текстура земли',
 	'settings.treeDensity': 'Плотность деревьев за полем боя',
 	'settings.showShadows': 'Отображать тени',
 	'settings.showLandscapeShadows': 'Тени дальних деревьев и кустов',

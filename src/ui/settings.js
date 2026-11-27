@@ -79,6 +79,7 @@ export function openSettings(options = {}) {
 				${graphicsSlider('landscapeDistance')}
 				<p id="settings-landscape-distance-hint" class="settings-graphics-hint" data-i18n="settings.landscapeDistanceHint"></p>
 				${graphicsSlider('terrainDetail')}
+				${graphicsToggle('bakedTerrain')}
 				${graphicsSlider('treeDensity')}
 				${graphicsToggle('showShadows')}
 				${graphicsToggle('showLandscapeShadows')}

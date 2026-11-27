@@ -126,6 +126,7 @@ export function createTerrain(field, { seed, reach, detail = 1 }) {
 	group.add(mesh, grid);
 	return {
 		group, heightAt: plan.heightAt, ready: surface.ready,
+		setBakedSurface: surface.setBakedSurface,
 		update(time) { surface.update(time); },
 		setGridVisible(visible) { grid.visible = visible; },
 		dispose() { geometry.dispose(); surface.dispose(); grid.geometry.dispose(); grid.material.dispose(); },

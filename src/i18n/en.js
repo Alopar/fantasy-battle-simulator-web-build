@@ -54,6 +54,7 @@ export const en = {
 	'settings.landscapeDistance': 'Landscape draw distance',
 	'settings.landscapeDistanceHint': 'A shorter distance hides more of the landscape beyond the battlefield in fog.',
 	'settings.terrainDetail': 'Ground detail',
+	'settings.bakedTerrain': 'Baked terrain texture',
 	'settings.treeDensity': 'Tree density beyond the battlefield',
 	'settings.showShadows': 'Show shadows',
 	'settings.showLandscapeShadows': 'Shadows from distant trees and shrubs',

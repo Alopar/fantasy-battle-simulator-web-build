@@ -144,6 +144,38 @@ select,
 	touch-action: none;
 }
 
+.battle-joysticks {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	pointer-events: none;
+	overflow: hidden;
+}
+
+.battle-joystick {
+	position: absolute;
+	width: var(--stick-size);
+	height: var(--stick-size);
+	translate: -50% -50%;
+	border-radius: 50%;
+	border: 2px solid #e6ecf280;
+	background: #11192366;
+	box-shadow: 0 0 0 2px #11192366, inset 0 0 24px #11192366;
+}
+
+.battle-joystick span {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 36%;
+	height: 36%;
+	translate: -50% -50%;
+	border-radius: 50%;
+	border: 2px solid #e6ecf2b3;
+	background: #b5c5d78c;
+	box-shadow: 0 1px 10px #11192399;
+}
+
 .battle-health-bars {
 	position: absolute;
 	inset: 0;

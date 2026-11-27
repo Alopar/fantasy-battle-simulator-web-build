@@ -16,7 +16,7 @@ export const GRAPHICS_RANGES = Object.freeze({
 	grassDensity: [MIN_GRASS_DENSITY, MAX_GRASS_DENSITY],
 });
 export const GRAPHICS_STEP = 5;
-export const GRAPHICS_TOGGLES = Object.freeze(['showShadows', 'showLandscapeShadows', 'showGrass']);
+export const GRAPHICS_TOGGLES = Object.freeze(['bakedTerrain', 'showShadows', 'showLandscapeShadows', 'showGrass']);
 
 function normalizeRange(value, [min, max], fallback) {
 	return Number.isFinite(value)
@@ -28,11 +28,13 @@ export function normalizeGrassDistance(value) { return normalizeRange(value, GRA
 
 const quality = Object.freeze({
 	renderScale: 100, landscapeDistance: 100, terrainDetail: 100, treeDensity: 100,
+	bakedTerrain: false,
 	showShadows: true, showLandscapeShadows: true,
 	showGrass: true, grassDistance: DEFAULT_GRASS_DISTANCE, grassDensity: DEFAULT_GRASS_DENSITY,
 });
 const performance = Object.freeze({
 	renderScale: 50, landscapeDistance: 10, terrainDetail: 25, treeDensity: 10,
+	bakedTerrain: true,
 	showShadows: false, showLandscapeShadows: false,
 	showGrass: false, grassDistance: MIN_GRASS_DISTANCE, grassDensity: MIN_GRASS_DENSITY,
 });
@@ -51,9 +53,12 @@ try {
 	const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
 	for (const key of GRAPHICS_TOGGLES) if (typeof saved?.[key] === 'boolean') settings[key] = saved[key];
 	for (const [key, range] of Object.entries(GRAPHICS_RANGES)) settings[key] = normalizeRange(saved?.[key], range, settings[key]);
-	if (saved && !Number.isFinite(saved.treeDensity)) {
-		const previousPreset = [...presets.values()].find(preset => matchesPreset(preset, 'treeDensity'));
-		if (previousPreset) settings.treeDensity = previousPreset.treeDensity;
+	if (saved) {
+		const missing = [];
+		if (!Number.isFinite(saved.treeDensity)) missing.push('treeDensity');
+		if (typeof saved.bakedTerrain !== 'boolean') missing.push('bakedTerrain');
+		const previousPreset = missing.length && [...presets.values()].find(preset => matchesPreset(preset, missing));
+		if (previousPreset) for (const key of missing) settings[key] = previousPreset[key];
 	}
 } catch { /* Storage is optional; keep the default. */ }
 
@@ -62,8 +67,8 @@ const listeners = new Set();
 
 export function getGraphicsSettings() { return { ...settings }; }
 
-function matchesPreset(preset, ignoredKey) {
-	return Object.keys(preset).every(key => key === ignoredKey || settings[key] === preset[key]);
+function matchesPreset(preset, ignoredKeys = []) {
+	return Object.keys(preset).every(key => ignoredKeys.includes(key) || settings[key] === preset[key]);
 }
 
 export function getGraphicsPreset() {

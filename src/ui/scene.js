@@ -10,7 +10,8 @@ import { createPlantMap } from '../core/plants.js';
  * правая перетаскивает её по полю, колесо меняет зум, WASD или стрелки тоже двигают камеру.
  * Вращение: по горизонтали вокруг вертикальной оси без ограничений,
  * по вертикали наклон от почти горизонтального взгляда до почти сверху.
- * Касание выбирает клетку, один палец двигает камеру, два вращают и масштабируют.
+ * Нижние сенсорные джойстики двигают и вращают камеру. Касание выше выбирает клетку,
+ * а сведение или разведение двух пальцев меняет масштаб.
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -18,6 +19,7 @@ import { createShadowCompositor } from './shadowBlending.js';
 import { t } from '../i18n/index.js';
 import { planDecor, createShrubs, createLandscapeDecor } from './decor.js';
 import { createTerrain } from './terrain.js';
+import { bakeTerrainTexture } from './terrainMaterial.js';
 import { SUN_DIRECTION } from './daylight.js';
 import { battlefieldFogRange, landscapeFogDepth } from './atmosphere.js';
 import { createGrass } from './grass.js';
@@ -117,6 +119,8 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	scene.add(sun);
 
 	let terrain = null;
+	let bakedTerrain = null;
+	let terrainBakeFailed = false;
 	let environmentTime = 0;
 	let landscape = null;
 	let worldReach = 0;
@@ -181,6 +185,14 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		return fit * 1.12;
 	};
 
+	const syncTerrainMaterial = () => {
+		if (graphics.bakedTerrain && !bakedTerrain && !terrainBakeFailed) {
+			try { bakedTerrain = bakeTerrainTexture(renderer, seed, field); }
+			catch (error) { terrainBakeFailed = true; console.warn('Terrain texture bake failed', error); }
+		}
+		terrain.setBakedSurface(graphics.bakedTerrain ? bakedTerrain : null);
+	};
+
 	// Cover even the widest permitted orbit; the outer edge is fully fogged before clipping.
 	const configureLandscape = () => {
 		const { terrainDetail } = graphics;
@@ -200,6 +212,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		builtDetail = terrainDetail;
 		builtDistance = geometryDistance;
 		terrain = createTerrain(field, { seed, reach, detail: terrainDetail / 100 });
+		syncTerrainMaterial();
 		landscape = createLandscapeDecor(field, terrain, seed, {
 			compact: geometryDistance <= 50, showShadows: graphics.showShadows && graphics.showLandscapeShadows,
 			treeDensity: graphics.treeDensity,
@@ -347,6 +360,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		const previous = graphics;
 		graphics = getGraphicsSettings();
 		if (graphics.renderScale !== previous.renderScale) resizeBuffer();
+		if (graphics.bakedTerrain !== previous.bakedTerrain) syncTerrainMaterial();
 		if (graphics.terrainDetail !== previous.terrainDetail || graphics.treeDensity !== previous.treeDensity
 			|| landscapeGeometryDistance(graphics.landscapeDistance) !== landscapeGeometryDistance(previous.landscapeDistance)) {
 			// Coalesce geometry changes while a graphics slider is being dragged.
@@ -371,6 +385,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	 */
 	const update = (dtSeconds) => {
 		if (Number.isFinite(dtSeconds)) environmentTime += Math.max(0, Math.min(dtSeconds, 0.1));
+		if (graphics.bakedTerrain && !bakedTerrain && !terrainBakeFailed) syncTerrainMaterial();
 		terrain?.update(environmentTime);
 		controls.update(dtSeconds);
 		placeCamera();
@@ -395,6 +410,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		unsubscribeGraphics();
 		grass?.dispose();
 		terrain.dispose();
+		bakedTerrain?.dispose();
 		landscape.dispose();
 		sky?.dispose();
 		shadowCompositor.dispose();

@@ -15,7 +15,7 @@ export function loadTerrainTextures() {
 	return loading;
 }
 
-const SURFACE_SHADER = /* glsl */ `
+const LAND_INPUTS_SHADER = /* glsl */ `
 uniform sampler2D uMeadow;
 uniform sampler2D uDryMeadow;
 uniform sampler2D uSoil;
@@ -23,10 +23,6 @@ uniform sampler2D uStone;
 uniform vec2 uTerrainSeed;
 uniform vec2 uTerrainField;
 uniform float uSurfaceScale;
-uniform float uCloudTime;
-uniform vec2 uCloudProjection;
-varying vec3 vTerrainPosition;
-varying float vTerrainSun;
 
 float landHash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -37,6 +33,14 @@ float landNoise(vec2 p) {
 	return mix(mix(landHash(i), landHash(i + vec2(1, 0)), f.x),
 		mix(landHash(i + vec2(0, 1)), landHash(i + vec2(1, 1)), f.x), f.y);
 }
+`;
+
+const DETAILED_SHADER = /* glsl */ `
+uniform float uCloudTime;
+uniform vec2 uCloudProjection;
+varying vec3 vTerrainPosition;
+varying float vTerrainSun;
+
 // Large, soft cloud silhouettes move in world space and dim direct sun only.
 float landCloudSun() {
 	vec2 p = vTerrainPosition.xz;
@@ -72,14 +76,16 @@ vec2 landSurfaceSlope() {
 	return landHeightGradient(p*0.35) * (0.198*0.35) * broad
 		+ landHeightGradient(p*0.85+vec2(37.2,91.4)) * (0.044*0.85) * fine;
 }
+`;
+
+const ALBEDO_SHADER = /* glsl */ `
 // Two rotated, offset samples hide tile landmarks without a texture atlas or seams.
 vec3 landSample(sampler2D surface, vec2 p, float blend) {
 	vec3 a = texture2D(surface, p).rgb;
 	vec3 b = texture2D(surface, mat2(0.6, -0.8, 0.8, 0.6) * p + vec2(0.37, 0.71)).rgb;
 	return mix(a, b, blend);
 }
-vec3 summerGround() {
-	vec2 p = vTerrainPosition.xz;
+vec3 summerGround(vec2 p) {
 	vec2 q = p + uTerrainSeed;
 	// Blend independent fixed-coordinate masks, rather than stretching coordinates
 	// radially: this keeps the transition from producing concentric bands.
@@ -117,8 +123,85 @@ vec3 summerGround() {
 }
 `;
 
+const BAKE_MAPPING_SHADER = /* glsl */ `
+uniform vec2 uBakeCenter;
+uniform vec2 uBakeScale;
+const float BAKE_LIMIT = 0.96;
+`;
+
+function terrainTexture(image, anisotropy) {
+	const texture = new THREE.Texture(image);
+	texture.needsUpdate = true;
+	texture.colorSpace = THREE.SRGBColorSpace;
+	texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+	texture.anisotropy = anisotropy;
+	return texture;
+}
+
+function albedoUniforms(textures, seed, field) {
+	return {
+		uTerrainField: { value: new THREE.Vector2(field.width, field.height) },
+		uSurfaceScale: { value: Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16)) },
+		uMeadow: { value: textures[0] }, uDryMeadow: { value: textures[1] },
+		uSoil: { value: textures[2] }, uStone: { value: textures[3] },
+		uTerrainSeed: { value: new THREE.Vector2((seed >>> 0) % 997, ((seed >>> 0) * 0.61803398875) % 991) },
+	};
+}
+
+/** Bake the seed-specific ground color once, using the battle renderer's GPU context. */
+export function bakeTerrainTexture(renderer, seed, field) {
+	if (!loadedImages) return null;
+	const center = new THREE.Vector2(field.width / 2, field.height / 2);
+	// Reserve most texels for the battlefield and nearby terrain, with gradually
+	// lower texel density across the distant hills. The inverse is used in the bake.
+	const scale = center.clone().addScalar(24);
+	const maxSize = Math.min(2048, renderer.capabilities.maxTextureSize);
+	const texelsPerUnit = maxSize / Math.max(scale.x, scale.y);
+	const width = Math.min(maxSize, Math.max(256, Math.ceil(scale.x * texelsPerUnit / 64) * 64));
+	const height = Math.min(maxSize, Math.max(256, Math.ceil(scale.y * texelsPerUnit / 64) * 64));
+	const target = new THREE.WebGLRenderTarget(width, height, {
+		depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true,
+	});
+	target.texture.name = 'terrain-baked-albedo';
+	const textures = loadedImages.map(image => terrainTexture(image, 1));
+	const material = new THREE.ShaderMaterial({
+		uniforms: { ...albedoUniforms(textures, seed, field), uBakeCenter: { value: center }, uBakeScale: { value: scale } },
+		vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+		fragmentShader: LAND_INPUTS_SHADER + ALBEDO_SHADER + BAKE_MAPPING_SHADER + /* glsl */ `
+			varying vec2 vUv;
+			void main() {
+				vec2 normalized = (vUv * 2.0 - 1.0) * BAKE_LIMIT;
+				vec2 p = uBakeCenter + uBakeScale * normalized / (1.0 - abs(normalized));
+				gl_FragColor = vec4(summerGround(p), 1.0);
+			}`,
+		depthTest: false, depthWrite: false, toneMapped: false,
+	});
+	const geometry = new THREE.PlaneGeometry(2, 2);
+	const quad = new THREE.Mesh(geometry, material);
+	quad.frustumCulled = false;
+	const scene = new THREE.Scene();
+	scene.add(quad);
+	const previous = renderer.getRenderTarget();
+	const cubeFace = renderer.getActiveCubeFace();
+	const mipLevel = renderer.getActiveMipmapLevel();
+	try {
+		renderer.setRenderTarget(target);
+		renderer.render(scene, new THREE.Camera());
+	} catch (error) {
+		target.dispose();
+		throw error;
+	} finally {
+		renderer.setRenderTarget(previous, cubeFace, mipLevel);
+		geometry.dispose();
+		material.dispose();
+		for (const texture of textures) texture.dispose();
+	}
+	return { texture: target.texture, center, scale, dispose() { target.dispose(); } };
+}
+
 export function createTerrainMaterial(seed, field, detailed = true) {
 	let disposed = false;
+	let bakedSurface = null;
 	const cloudTime = { value: 0 };
 	const colors = ['#72934d', '#9b9a66', '#89735a', '#a6a38d'];
 	const textures = (detailed ? colors : colors.slice(0, 1)).map((color, i) => {
@@ -126,12 +209,7 @@ export function createTerrainMaterial(seed, field, detailed = true) {
 		canvas.width = canvas.height = 1;
 		const ctx = canvas.getContext('2d');
 		ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
-		const texture = new THREE.Texture(loadedImages?.[i] ?? canvas);
-		texture.needsUpdate = true;
-		texture.colorSpace = THREE.SRGBColorSpace;
-		texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-		texture.anisotropy = detailed ? 8 : 2;
-		return texture;
+		return terrainTexture(loadedImages?.[i] ?? canvas, detailed ? 8 : 2);
 	});
 	const ready = loadTerrainTextures().then((images) => {
 		if (disposed) return;
@@ -139,31 +217,42 @@ export function createTerrainMaterial(seed, field, detailed = true) {
 	});
 	// Standalone scene tools can render the fallback while loading, without unhandled rejections.
 	ready.catch((error) => console.error(error));
+	// Three reuses the material's uniform table when switching to a cached program.
+	const uniforms = {
+		...(detailed ? albedoUniforms(textures, seed, field) : { uMeadow: { value: textures[0] } }),
+		uCloudTime: cloudTime,
+		uCloudProjection: { value: new THREE.Vector2(SUN_DIRECTION.x / SUN_DIRECTION.y, SUN_DIRECTION.z / SUN_DIRECTION.y) },
+		uBakedAlbedo: { value: null },
+		uBakeCenter: { value: null },
+		uBakeScale: { value: null },
+	};
 	const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
 	material.name = 'summer-meadow';
 	material.onBeforeCompile = (shader) => {
+		const useDetailed = detailed && !bakedSurface;
+		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = 'attribute float aTerrainSun;\nvarying float vTerrainSun;\nvarying vec3 vTerrainPosition;\n' + shader.vertexShader;
 		shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
 			'#include <begin_vertex>\nvTerrainSun = aTerrainSun;\nvTerrainPosition = (modelMatrix * vec4(position, 1.0)).xyz;');
 		// Match radial atmospheric distance used by sprite and overlay shaders.
 		shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>',
 			THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length(mvPosition.xyz)'));
-		if (!detailed) {
-			shader.uniforms.uMeadow = { value: textures[0] };
-			shader.fragmentShader = 'uniform sampler2D uMeadow;\nvarying float vTerrainSun;\nvarying vec3 vTerrainPosition;\n' + shader.fragmentShader;
-			shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= texture2D(uMeadow, vTerrainPosition.xz / 3.0).rgb;');
+		if (!useDetailed) {
+			shader.fragmentShader = 'varying float vTerrainSun;\nvarying vec3 vTerrainPosition;\n' + shader.fragmentShader;
+			if (bakedSurface) {
+				shader.fragmentShader = 'uniform sampler2D uBakedAlbedo;\n' + BAKE_MAPPING_SHADER + shader.fragmentShader;
+				shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+					vec2 offset = vTerrainPosition.xz - uBakeCenter;
+					vec2 bakedUv = 0.5 + 0.5 / BAKE_LIMIT * offset / (uBakeScale + abs(offset));
+					diffuseColor.rgb *= texture2D(uBakedAlbedo, bakedUv).rgb;
+				`);
+			} else {
+				shader.fragmentShader = 'uniform sampler2D uMeadow;\n' + shader.fragmentShader;
+				shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= texture2D(uMeadow, vTerrainPosition.xz / 3.0).rgb;');
+			}
 		} else {
-			Object.assign(shader.uniforms, {
-				uCloudTime: cloudTime,
-				uCloudProjection: { value: new THREE.Vector2(SUN_DIRECTION.x / SUN_DIRECTION.y, SUN_DIRECTION.z / SUN_DIRECTION.y) },
-				uTerrainField: { value: new THREE.Vector2(field.width, field.height) },
-				uSurfaceScale: { value: Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16)) },
-				uMeadow: { value: textures[0] }, uDryMeadow: { value: textures[1] },
-				uSoil: { value: textures[2] }, uStone: { value: textures[3] },
-				uTerrainSeed: { value: new THREE.Vector2((seed >>> 0) % 997, ((seed >>> 0) * 0.61803398875) % 991) },
-			});
-			shader.fragmentShader = SURFACE_SHADER + shader.fragmentShader;
-			shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= summerGround();');
+			shader.fragmentShader = LAND_INPUTS_SHADER + ALBEDO_SHADER + DETAILED_SHADER + shader.fragmentShader;
+			shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= summerGround(vTerrainPosition.xz);');
 			shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
 				#include <normal_fragment_maps>
 				vec2 groundSlope = landSurfaceSlope();
@@ -177,8 +266,20 @@ export function createTerrainMaterial(seed, field, detailed = true) {
 		shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
 			THREE.ShaderChunk.lights_fragment_begin.replace(
 				'getDirectionalLightInfo( directionalLight, directLight );',
-				`getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= ${detailed ? 'vTerrainSun * landCloudSun()' : 'vTerrainSun'};`));
+				`getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= ${useDetailed ? 'vTerrainSun * landCloudSun()' : 'vTerrainSun'};`));
 	};
-	material.customProgramCacheKey = () => detailed ? 'summer-meadow-v8' : 'summer-meadow-simple';
-	return { material, ready, update(time) { if (Number.isFinite(time)) cloudTime.value = Math.max(0, time); }, dispose() { disposed = true; material.dispose(); textures.forEach((t) => t.dispose()); } };
+	material.customProgramCacheKey = () => bakedSurface ? 'summer-meadow-baked' : detailed ? 'summer-meadow-v8' : 'summer-meadow-simple';
+	return {
+		material, ready,
+		setBakedSurface(surface) {
+			if (surface === bakedSurface) return;
+			bakedSurface = surface;
+			uniforms.uBakedAlbedo.value = surface?.texture ?? null;
+			uniforms.uBakeCenter.value = surface?.center ?? null;
+			uniforms.uBakeScale.value = surface?.scale ?? null;
+			material.needsUpdate = true;
+		},
+		update(time) { if (Number.isFinite(time)) cloudTime.value = Math.max(0, time); },
+		dispose() { disposed = true; material.dispose(); textures.forEach((t) => t.dispose()); },
+	};
 }
