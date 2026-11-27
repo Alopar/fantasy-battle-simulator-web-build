@@ -3,10 +3,9 @@ import { stageScale } from '../stage.js';
 import { createBattleJoysticks } from './battleJoysticks.js';
 
 const PAN_KEYS = new Set(['KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown']);
-const STICK_LOOK_SPEED = 360; // Stage pixels per second at full deflection.
 
 /** Maps battlefield input to camera commands. The scene owns projection and limits. */
-export function bindBattleCamera(canvas, { pan, rotate, zoom, keyboardPan, select }) {
+export function bindBattleCamera(canvas, { pan, rotate, zoom, keyboardPan, fly, dolly, select }) {
 	let hover = null;
 	let touchTap = false;
 	let navigating = false;
@@ -35,7 +34,10 @@ export function bindBattleCamera(canvas, { pan, rotate, zoom, keyboardPan, selec
 		},
 		move(pointer) {
 			if (pointer.type === 'touch') {
-				if (!sticks.move(pointer) && fieldTouches.size === 2) zoom(1 / pairMotion(pointer, fieldTouches).scale);
+				if (!sticks.move(pointer) && fieldTouches.size === 2) {
+					const { scale } = pairMotion(pointer, fieldTouches);
+					if (scale !== 1) dolly(scale);
+				}
 				return;
 			}
 			const scale = stageScale();
@@ -85,12 +87,15 @@ export function bindBattleCamera(canvas, { pan, rotate, zoom, keyboardPan, selec
 		get hover() { return navigating ? null : hover; },
 		update(dt) {
 			const look = sticks.look;
-			if (look.x || look.y) rotate(look.x * STICK_LOOK_SPEED * dt, look.y * STICK_LOOK_SPEED * dt);
 			const movement = sticks.movement;
+			if (dt > 0 && (look.x || look.y || movement.x || movement.y)) {
+				fly(movement, look, dt);
+				return;
+			}
 			const right = Number(pressed.has('KeyD') || pressed.has('ArrowRight'))
-				- Number(pressed.has('KeyA') || pressed.has('ArrowLeft')) + movement.x;
+				- Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
 			const forward = Number(pressed.has('KeyW') || pressed.has('ArrowUp'))
-				- Number(pressed.has('KeyS') || pressed.has('ArrowDown')) - movement.y;
+				- Number(pressed.has('KeyS') || pressed.has('ArrowDown'));
 			if (right || forward) keyboardPan(right, forward, dt);
 		},
 		dispose() { bindings.abort(); input.dispose(); sticks.dispose(); },

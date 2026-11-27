@@ -10,8 +10,7 @@ import { createPlantMap } from '../core/plants.js';
  * правая перетаскивает её по полю, колесо меняет зум, WASD или стрелки тоже двигают камеру.
  * Вращение: по горизонтали вокруг вертикальной оси без ограничений,
  * по вертикали наклон от почти горизонтального взгляда до почти сверху.
- * Нижние сенсорные джойстики двигают и вращают камеру. Касание выше выбирает клетку,
- * а сведение или разведение двух пальцев меняет масштаб.
+ * Сенсорные джойстики управляют свободным полётом и направлением взгляда.
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -25,6 +24,7 @@ import { battlefieldFogRange, landscapeFogDepth } from './atmosphere.js';
 import { createGrass } from './grass.js';
 import { getGraphicsSettings, subscribeGraphics } from './graphicsSettings.js';
 import { bindBattleCamera } from './input/battleCamera.js';
+import { createBattleFlight } from './battleFlight.js';
 import { getBattleSettings, setBattleGridVisible } from './battleSettings.js';
 
 /** Вертикальный угол шире удвоенного наклона: горизонт входит в начальный кадр. */
@@ -155,6 +155,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	const target = homeTarget.clone();
 	let distance = MIN_DISTANCE;
 	let maxDistance = MAX_DISTANCE;
+	let flight = null;
 	/** Угол поворота вокруг вертикальной оси. 0 — камера со стороны +Z, как раньше. */
 	let yaw = 0;
 	/** Угол над плоскостью поля. */
@@ -223,14 +224,17 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	};
 
 	const placeCamera = () => {
-		const horizontal = distance * Math.cos(elevation);
-		camera.position.set(
-			target.x + horizontal * Math.sin(yaw),
-			target.y + distance * Math.sin(elevation),
-			target.z + horizontal * Math.cos(yaw),
-		);
-		camera.position.y = Math.max(camera.position.y, (terrain?.heightAt(camera.position.x, camera.position.z) ?? 0) + 1);
-		camera.lookAt(target);
+		if (flight) flight.apply(maxDistance);
+		else {
+			const horizontal = distance * Math.cos(elevation);
+			camera.position.set(
+				target.x + horizontal * Math.sin(yaw),
+				target.y + distance * Math.sin(elevation),
+				target.z + horizontal * Math.cos(yaw),
+			);
+			camera.position.y = Math.max(camera.position.y, (terrain?.heightAt(camera.position.x, camera.position.z) ?? 0) + 1);
+			camera.lookAt(target);
+		}
 		const range = battlefieldFogRange(camera.position, field, graphics.landscapeDistance);
 		scene.fog.near = range.near;
 		scene.fog.far = range.far;
@@ -295,22 +299,42 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		return { x, y };
 	};
 
+	const startFlight = () => {
+		if (!flight) {
+			placeCamera();
+			flight = createBattleFlight(camera, field, (x, z) => terrain.heightAt(x, z));
+		}
+		return flight;
+	};
+
 	const controls = bindBattleCamera(dom, {
 		pan(dx, dy) {
+			flight = null;
 			const scale = worldPerPixel();
 			panView(-dx * scale, (dy * scale) / Math.max(Math.sin(elevation), PAN_MIN_SIN));
 		},
 		rotate(dx, dy) {
+			flight = null;
 			yaw -= dx * ROTATE_RAD_PER_PX;
 			elevation = THREE.MathUtils.clamp(elevation + dy * ROTATE_RAD_PER_PX, MIN_ELEVATION, MAX_ELEVATION);
 		},
 		zoom(factor) {
+			flight = null;
 			distance *= factor;
 			clampDistance();
 		},
 		keyboardPan(right, forward, dt) {
+			flight = null;
 			const speed = distance * KEY_PAN_SPEED * dt;
 			panView(right * speed, forward * speed);
+		},
+		fly(movement, look, dt) {
+			startFlight().step(movement, look, dt);
+		},
+		dolly(scale) {
+			startFlight().dolly(scale);
+			// Each pinch update uses the bounded pose, even between render frames.
+			flight.apply(maxDistance);
 		},
 		select({ x, y }) {
 			// Apply pending camera motion before raycasting on the release frame.
@@ -394,6 +418,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	};
 
 	const resetView = () => {
+		flight = null;
 		target.copy(homeTarget);
 		yaw = 0;
 		elevation = DEFAULT_ELEVATION;
