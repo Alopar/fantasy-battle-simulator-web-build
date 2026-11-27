@@ -20,18 +20,20 @@ function terrainNoise(x, z, seed) {
 }
 
 /** Keep hill-sized detail through the woodland; reserve only the final eight samples for the fog skirt. */
-function axis(length, reach, scale) {
+function axis(length, reach, scale, detail) {
 	const outside = [];
 	const detailedReach = Math.min(reach, scale * 12);
-	for (let i = 0; i < 40; i++) {
+	const samples = Math.round(40 * detail);
+	const skirtSamples = Math.round(8 * detail);
+	for (let i = 0; i < samples; i++) {
 		const start = Math.min(3, detailedReach);
-		const d = start + (detailedReach - start) * i / 39;
+		const d = start + (detailedReach - start) * i / (samples - 1);
 		if (d > 0 && d <= reach && outside[outside.length - 1] !== d) outside.push(d);
 	}
-	if (reach > detailedReach) for (let i = 1; i <= 8; i++) {
-		outside.push(detailedReach * Math.pow(reach / detailedReach, i / 8));
+	if (reach > detailedReach) for (let i = 1; i <= skirtSamples; i++) {
+		outside.push(detailedReach * Math.pow(reach / detailedReach, i / skirtSamples));
 	}
-	const cells = Math.min(60, Math.ceil(length));
+	const cells = Math.min(Math.round(60 * detail), Math.ceil(length));
 	return [...outside.slice().reverse().map((v) => -v),
 		...Array.from({ length: cells + 1 }, (_, i) => length * i / cells),
 		...outside.map((v) => length + v)];
@@ -41,14 +43,15 @@ function axis(length, reach, scale) {
  * @param {{width:number,height:number}} field
  * @param {number} seed
  * @param {number} reach Distance beyond each field edge.
+ * @param {number} [detail] Mesh resolution as a fraction of the full detail.
  */
-export function planTerrain(field, seed, reach) {
+export function planTerrain(field, seed, reach, detail = 1) {
 	const rng = createRng((seed ^ 0x6c616e64) >>> 0);
 	const phase = Array.from({ length: 4 }, () => rng.float() * Math.PI * 2);
 	const scale = Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16));
 	const amplitude = Math.max(5, Math.min(24, scale * 0.48));
-	const xs = axis(field.width, reach, scale);
-	const zs = axis(field.height, reach, scale);
+	const xs = axis(field.width, reach, scale, detail);
+	const zs = axis(field.height, reach, scale, detail);
 	const height = (x, z) => {
 		const dx = Math.max(-x, x - field.width, 0);
 		const dz = Math.max(-z, z - field.height, 0);
@@ -94,10 +97,10 @@ export function planTerrain(field, seed, reach) {
 }
 
 /** @param {{width:number,height:number}} field
- * @param {{seed:number,reach:number}} options
+ * @param {{seed:number,reach:number,detail?:number}} options
  */
-export function createTerrain(field, { seed, reach }) {
-	const plan = planTerrain(field, seed, reach);
+export function createTerrain(field, { seed, reach, detail = 1 }) {
+	const plan = planTerrain(field, seed, reach, detail);
 	const { xs, zs, heights } = plan;
 	const positions = [], indices = [], sunlight = [];
 	for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
@@ -114,11 +117,12 @@ export function createTerrain(field, { seed, reach }) {
 	geometry.setAttribute('aTerrainSun', new THREE.Float32BufferAttribute(sunlight, 1));
 	geometry.setIndex(indices);
 	geometry.computeVertexNormals();
-	const surface = createTerrainMaterial(seed, field);
+	const surface = createTerrainMaterial(seed, field, detail > 0.5);
 	const material = surface.material;
 	const mesh = new THREE.Mesh(geometry, material);
 	const grid = createGrid(field);
 	const group = new THREE.Group();
+	group.name = 'battlefield-terrain';
 	group.add(mesh, grid);
 	return {
 		group, heightAt: plan.heightAt, ready: surface.ready,

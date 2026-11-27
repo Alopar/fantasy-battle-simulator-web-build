@@ -19,7 +19,7 @@ import { t } from '../i18n/index.js';
 import { planDecor, createShrubs, createLandscapeDecor } from './decor.js';
 import { createTerrain } from './terrain.js';
 import { SUN_DIRECTION } from './daylight.js';
-import { battlefieldFogRange } from './atmosphere.js';
+import { battlefieldFogRange, landscapeFogDepth } from './atmosphere.js';
 import { createGrass } from './grass.js';
 import { getGraphicsSettings, subscribeGraphics } from './graphicsSettings.js';
 import { bindBattleCamera } from './input/battleCamera.js';
@@ -46,6 +46,11 @@ const KEY_PAN_SPEED = 0.9;
 const SKY_URL = 'assets/sky/day.png';
 /** Запасной цвет фона, если панорама ещё не загружена. */
 const SKY_FALLBACK = 0xb9cbd5;
+
+/** Round up the terrain coverage so nearby slider values can share the same meshes. */
+function landscapeGeometryDistance(distance) {
+	return Math.ceil(distance / 25) * 25;
+}
 
 /** @type {Promise<HTMLImageElement> | null} */
 let skyLoading = null;
@@ -90,13 +95,12 @@ export function loadSky(onProgress) {
 /**
  * @param {HTMLElement} container
  * @param {{width: number, height: number}} field Размер поля в клетках.
- * @param {{seed?: number}} [options]
+ * @param {{seed?: number, plants?: ReturnType<typeof createPlantMap>}} [options]
  * @returns {SceneView}
  */
 export function createScene(container, field, { seed = 0, plants = createPlantMap(field,seed) } = {}) {
 	const renderer = new THREE.WebGLRenderer({ antialias: true });
 	const shadowCompositor = createShadowCompositor(renderer);
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 	renderer.domElement.className = 'battle-canvas';
 	container.appendChild(renderer.domElement);
 
@@ -104,6 +108,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	const haze = new THREE.Color(0xb8cbdc);
 	const sky = createSky(haze);
 	scene.background = sky ?? new THREE.Color(SKY_FALLBACK);
+	scene.fog = new THREE.Fog(haze, 0, 1);
 
 	scene.add(new THREE.AmbientLight(0xffffff, 0.04));
 	scene.add(new THREE.HemisphereLight(0xe7efff, 0x8b8d7b, 0.26));
@@ -115,6 +120,10 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	let environmentTime = 0;
 	let landscape = null;
 	let worldReach = 0;
+	let builtDetail = 0;
+	let builtDistance = 0;
+	let rebuildTimer = 0;
+	let graphics = getGraphicsSettings();
 	let gridVisible = getBattleSettings().showGrid;
 	const shrubs = createShrubs(planDecor(field,seed,plants));
 	scene.add(shrubs.mesh);
@@ -122,7 +131,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	let dirtTexture = null;
 	const syncGrass = () => {
 		if (!terrain) return;
-		const { showGrass, grassDistance, grassDensity } = getGraphicsSettings();
+		const { showGrass, grassDistance, grassDensity } = graphics;
 		if (showGrass) {
 			if (grass) { grass.setDrawDistance(grassDistance); grass.setDensity(grassDensity); return; }
 			grass = createGrass(field, seed, { plants, reach: worldReach, heightAt: terrain.heightAt, drawDistance: grassDistance, density: grassDensity });
@@ -135,13 +144,9 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 			grass = null;
 		}
 	};
-	const unsubscribeGraphics = subscribeGraphics(syncGrass);
-
-	// Дальняя плоскость растёт с полем: на стресс-тесте 2000×1000 обычные 300 клеток обрезали бы всю сцену.
 	const span = Math.hypot(field.width, field.height);
-	const far = Math.max(400, span * 6);
-	const near = 0.1;
-	const camera = new THREE.PerspectiveCamera(FOV, 1, near, far);
+	const fogMargin = Math.max(32, span * 0.1);
+	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, Math.max(400, span * 6));
 	const homeTarget = new THREE.Vector3(field.width / 2, 0, field.height / 2);
 	const target = homeTarget.clone();
 	let distance = MIN_DISTANCE;
@@ -178,23 +183,27 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 
 	// Cover even the widest permitted orbit; the outer edge is fully fogged before clipping.
 	const configureLandscape = () => {
-		const fogNear = maxDistance + span * 0.5;
-		const fogFar = fogNear + Math.max(100, span * 1.5);
-		scene.fog = new THREE.Fog(haze, fogNear, fogFar);
-		const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-		const cone = Math.sqrt(1 + tanHalf ** 2 * (1 + camera.aspect ** 2));
-		const reach = maxDistance + fogFar * Math.max(2, cone * 1.2);
-		camera.far = (reach + span) * 4;
-		camera.updateProjectionMatrix();
-		if (terrain && reach <= worldReach) return;
+		const { terrainDetail } = graphics;
+		const geometryDistance = landscapeGeometryDistance(graphics.landscapeDistance);
+		// The camera can orbit outside the field. Include its offset, the farthest
+		// battlefield corner, and room for the camera to rise above a hill.
+		const furthestFog = maxDistance + Math.hypot(field.width + 2, field.height + 2) + 100
+			+ Math.max(4, span * 0.04) + landscapeFogDepth(span, geometryDistance);
+		const reach = Math.ceil(maxDistance + 2 + furthestFog + fogMargin);
+		if (terrain && terrainDetail === builtDetail && geometryDistance === builtDistance && reach <= worldReach) return;
 		if (terrain) {
 			scene.remove(terrain.group, landscape.group);
 			if (grass) { scene.remove(grass.mesh); grass.dispose(); grass = null; }
 			terrain.dispose(); landscape.dispose();
 		}
 		worldReach = reach;
-		terrain = createTerrain(field, { seed, reach });
-		landscape = createLandscapeDecor(field, terrain, seed);
+		builtDetail = terrainDetail;
+		builtDistance = geometryDistance;
+		terrain = createTerrain(field, { seed, reach, detail: terrainDetail / 100 });
+		landscape = createLandscapeDecor(field, terrain, seed, {
+			compact: geometryDistance <= 50, showShadows: graphics.showShadows && graphics.showLandscapeShadows,
+			treeDensity: graphics.treeDensity,
+		});
 		terrain.setGridVisible(gridVisible);
 		scene.add(terrain.group, landscape.group);
 		syncGrass();
@@ -209,10 +218,13 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		);
 		camera.position.y = Math.max(camera.position.y, (terrain?.heightAt(camera.position.x, camera.position.z) ?? 0) + 1);
 		camera.lookAt(target);
-		if (scene.fog) {
-			const range = battlefieldFogRange(camera.position, field);
-			scene.fog.near = range.near;
-			scene.fog.far = range.far;
+		const range = battlefieldFogRange(camera.position, field, graphics.landscapeDistance);
+		scene.fog.near = range.near;
+		scene.fog.far = range.far;
+		const far = range.far + fogMargin;
+		if (camera.far !== far) {
+			camera.far = far;
+			camera.updateProjectionMatrix();
 		}
 	};
 
@@ -295,11 +307,22 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		},
 	});
 
+	const resizeBuffer = () => {
+		const width = Math.max(1, container.clientWidth);
+		const height = Math.max(1, container.clientHeight);
+		const rect = container.getBoundingClientRect();
+		const screenWidth = Math.round((rect.width || width) * (window.devicePixelRatio || 1));
+		const nativeRatio = Math.min(2, screenWidth / width);
+		const ratio = Math.max(1 / Math.min(width, height), nativeRatio * graphics.renderScale / 100);
+		if (dom.width !== Math.floor(width * ratio) || dom.height !== Math.floor(height * ratio)
+			|| renderer.getPixelRatio() !== ratio) renderer.setDrawingBufferSize(width, height, ratio);
+	};
+
 	let initialized = false;
 	const resize = () => {
 		const width = Math.max(1, container.clientWidth);
 		const height = Math.max(1, container.clientHeight);
-		renderer.setSize(width, height, false);
+		resizeBuffer();
 		dom.style.width = `${width}px`;
 		dom.style.height = `${height}px`;
 		camera.aspect = width / height;
@@ -314,11 +337,34 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 			clampDistance();
 		}
 		configureLandscape();
+		placeCamera();
 	};
 	const observer = new ResizeObserver(resize);
 	observer.observe(container);
+	window.addEventListener('resize', resize);
 	resize();
-	placeCamera();
+	const unsubscribeGraphics = subscribeGraphics(() => {
+		const previous = graphics;
+		graphics = getGraphicsSettings();
+		if (graphics.renderScale !== previous.renderScale) resizeBuffer();
+		if (graphics.terrainDetail !== previous.terrainDetail || graphics.treeDensity !== previous.treeDensity
+			|| landscapeGeometryDistance(graphics.landscapeDistance) !== landscapeGeometryDistance(previous.landscapeDistance)) {
+			// Coalesce geometry changes while a graphics slider is being dragged.
+			clearTimeout(rebuildTimer);
+			rebuildTimer = setTimeout(() => {
+				rebuildTimer = 0;
+				configureLandscape();
+				landscape.setTreeDensity(graphics.treeDensity);
+				landscape.setShadowsVisible(graphics.showShadows && graphics.showLandscapeShadows);
+				placeCamera();
+			}, 140);
+		}
+		const shadowsVisible = graphics.showShadows && graphics.showLandscapeShadows;
+		if (!shadowsVisible || !rebuildTimer) landscape.setShadowsVisible(shadowsVisible);
+		if (graphics.showGrass !== previous.showGrass || graphics.grassDistance !== previous.grassDistance
+			|| graphics.grassDensity !== previous.grassDensity) syncGrass();
+		placeCamera();
+	});
 
 	/**
 	 * @param {number} dtSeconds
@@ -329,7 +375,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		controls.update(dtSeconds);
 		placeCamera();
 		grass?.update(dtSeconds, camera);
-		shadowCompositor.render(scene, camera);
+		shadowCompositor.render(scene, camera, graphics.showShadows);
 	};
 
 	const resetView = () => {
@@ -341,6 +387,8 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	};
 
 	const dispose = () => {
+		clearTimeout(rebuildTimer);
+		window.removeEventListener('resize', resize);
 		observer.disconnect();
 		controls.dispose();
 		shrubs.dispose();

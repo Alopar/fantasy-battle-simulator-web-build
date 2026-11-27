@@ -6,9 +6,27 @@ import { bindFullscreen } from './fullscreen.js';
 import { mountToolkit } from './toolkit/index.js';
 import { bindLocale, getLocale, setLocale } from '../i18n/index.js';
 import { AUDIO_CHANNELS, getAudioSettings, setAudioSetting, subscribeAudio } from '../audio/index.js';
-import { getGraphicsSettings, setGrassVisible, setGrassDistance, setGrassDensity, subscribeGraphics, MIN_GRASS_DISTANCE, MAX_GRASS_DISTANCE, MIN_GRASS_DENSITY, MAX_GRASS_DENSITY } from './graphicsSettings.js';
+import {
+	getGraphicsSettings, getGraphicsPreset, setGraphicsPreset, setGraphicsSetting, subscribeGraphics,
+	GRAPHICS_RANGES, GRAPHICS_STEP, GRAPHICS_TOGGLES, GRAPHICS_PRESET_IDS,
+} from './graphicsSettings.js';
 import { MAX_SEED, seedError } from '../core/rng.js';
 import { getBattleSeed, setBattleSeed } from './battleSettings.js';
+
+function graphicsSlider(key) {
+	const [min, max] = GRAPHICS_RANGES[key];
+	const hint = key === 'grassDistance' ? ' aria-describedby="settings-grass-distance-hint"'
+		: key === 'landscapeDistance' ? ' aria-describedby="settings-landscape-distance-hint"' : '';
+	return `<label class="settings-graphics-slider k-slider" data-k-id="slider" data-graphics="${key}">
+		<span class="k-slider-caption" data-i18n="settings.${key}"></span>
+		<span class="k-slider-rail" aria-hidden="true"></span><input class="k-slider-input" data-k-part="control" type="range" min="${min}" max="${max}" step="${GRAPHICS_STEP}"${hint} />
+		<output class="k-readout" data-graphics-value="${key}"></output>
+	</label>`;
+}
+
+function graphicsToggle(key) {
+	return `<button type="button" class="k-checkbox settings-toggle" data-k-id="checkbox" role="checkbox" aria-checked="false" data-graphics="${key}"><span class="k-check" aria-hidden="true"></span><span class="k-checkbox-caption" data-i18n="settings.${key}"></span></button>`;
+}
 
 /**
  * @param {{onClose?: () => void}} [options]
@@ -50,19 +68,27 @@ export function openSettings(options = {}) {
 			<p class="settings-fullscreen-error" data-fullscreen-error role="status" hidden></p>
 			</fieldset>
 			<fieldset class="settings-graphics">
-				<legend data-i18n="settings.graphics"></legend>
-				<button type="button" class="k-checkbox settings-toggle" data-k-id="checkbox" role="checkbox" aria-checked="false" data-graphics="showGrass"><span class="k-check" aria-hidden="true"></span><span class="k-checkbox-caption" data-i18n="settings.showGrass"></span></button>
-				<label class="settings-grass-distance k-slider" data-k-id="slider" data-graphics="grassDistance">
-					<span class="k-slider-caption" data-i18n="settings.grassDistance"></span>
-					<span class="k-slider-rail" aria-hidden="true"></span><input class="k-slider-input" data-k-part="control" type="range" min="${MIN_GRASS_DISTANCE}" max="${MAX_GRASS_DISTANCE}" step="5" aria-describedby="settings-grass-distance-hint" />
-					<output class="k-readout" data-grass-distance></output>
-				</label>
+				<legend data-i18n="settings.graphicsPreset"></legend>
+				<div class="settings-presets">
+					${GRAPHICS_PRESET_IDS.map(id => `<button type="button" class="k-btn" data-k-id="button" data-k-variant="none" data-graphics-preset="${id}" data-i18n="settings.preset.${id}"></button>`).join('')}
+				</div>
+			</fieldset>
+			<fieldset class="settings-graphics">
+				<legend data-i18n="settings.sceneGraphics"></legend>
+				${graphicsSlider('renderScale')}
+				${graphicsSlider('landscapeDistance')}
+				<p id="settings-landscape-distance-hint" class="settings-graphics-hint" data-i18n="settings.landscapeDistanceHint"></p>
+				${graphicsSlider('terrainDetail')}
+				${graphicsSlider('treeDensity')}
+				${graphicsToggle('showShadows')}
+				${graphicsToggle('showLandscapeShadows')}
+			</fieldset>
+			<fieldset class="settings-graphics">
+				<legend data-i18n="settings.grass"></legend>
+				${graphicsToggle('showGrass')}
+				${graphicsSlider('grassDistance')}
 				<p id="settings-grass-distance-hint" class="settings-graphics-hint" data-i18n="settings.grassDistanceHint"></p>
-				<label class="settings-grass-density k-slider" data-k-id="slider" data-graphics="grassDensity">
-					<span class="k-slider-caption" data-i18n="settings.grassDensity"></span>
-					<span class="k-slider-rail" aria-hidden="true"></span><input class="k-slider-input" data-k-part="control" type="range" min="${MIN_GRASS_DENSITY}" max="${MAX_GRASS_DENSITY}" step="5" />
-					<output class="k-readout" data-grass-density></output>
-				</label>
+				${graphicsSlider('grassDensity')}
 			</fieldset>
 			</section>
 			<section class="settings-panel" id="settings-panel-audio" role="tabpanel" aria-labelledby="settings-tab-audio" hidden>
@@ -136,22 +162,24 @@ export function openSettings(options = {}) {
 	const unsubscribeAudio = subscribeAudio(paintAudio);
 	const paintGraphics = () => {
 		const graphics = getGraphicsSettings();
-		toolkit.get(overlay.querySelector('[data-graphics="showGrass"]')).setValue(graphics.showGrass);
-		toolkit.get(overlay.querySelector('[data-graphics="grassDistance"]')).setValue(graphics.grassDistance);
-		overlay.querySelector('[data-grass-distance]').textContent = String(graphics.grassDistance);
-		toolkit.get(overlay.querySelector('[data-graphics="grassDensity"]')).setValue(graphics.grassDensity);
-		overlay.querySelector('[data-grass-density]').textContent = `${graphics.grassDensity}%`;
+		for (const control of overlay.querySelectorAll('[data-graphics]')) {
+			const key = control.dataset.graphics;
+			toolkit.get(control).setValue(graphics[key]);
+			const readout = control.querySelector('output');
+			if (readout) readout.textContent = `${graphics[key]}${key === 'grassDistance' ? '' : '%'}`;
+		}
+		const preset = getGraphicsPreset();
+		for (const button of overlay.querySelectorAll('[data-graphics-preset]')) {
+			button.setAttribute('aria-pressed', String(button.dataset.graphicsPreset === preset));
+		}
 	};
 	paintGraphics();
 	const unsubscribeGraphics = subscribeGraphics(paintGraphics);
 	const onChange = (event) => {
 		const component = event.target;
-		if (component.matches('[data-graphics="showGrass"]')) {
-			setGrassVisible(event.detail.value === 'checked');
-		} else if (component.matches('[data-graphics="grassDistance"]')) {
-			setGrassDistance(Number(event.detail.value));
-		} else if (component.matches('[data-graphics="grassDensity"]')) {
-			setGrassDensity(Number(event.detail.value));
+		if (component.dataset.graphics) {
+			const { graphics } = component.dataset;
+			setGraphicsSetting(graphics, GRAPHICS_TOGGLES.includes(graphics) ? event.detail.value === 'checked' : Number(event.detail.value));
 		} else if (component.matches('[data-audio="muted"]')) {
 			setAudioSetting('muted', event.detail.value === 'checked');
 		} else if (component.matches('.k-slider')) {
@@ -185,6 +213,10 @@ export function openSettings(options = {}) {
 		if (button && !button.disabled) {
 			if (button.dataset.section) {
 				selectSection(button.dataset.section);
+				return;
+			}
+			if (button.dataset.graphicsPreset) {
+				setGraphicsPreset(button.dataset.graphicsPreset);
 				return;
 			}
 			if (button.dataset.action === 'random-seed') {

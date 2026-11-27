@@ -2,12 +2,16 @@ import * as THREE from '../vendor/three.module.js';
 
 /** Clear the entire battle rectangle, then fade the surrounding landscape radially.
  * Radial distance also separates near/far ground when looking straight down. */
-export function battlefieldFogRange(position, field) {
+export function battlefieldFogRange(position, field, distance = 100) {
 	const dx = Math.max(Math.abs(position.x), Math.abs(position.x - field.width));
 	const dz = Math.max(Math.abs(position.z), Math.abs(position.z - field.height));
 	const span = Math.hypot(field.width, field.height);
 	const near = Math.hypot(dx, position.y, dz) + Math.max(4, span * 0.04);
-	return { near, far: near + Math.max(180, span * 2.5) };
+	return { near, far: near + landscapeFogDepth(span, distance) };
+}
+
+export function landscapeFogDepth(span, distance) {
+	return Math.max(18, Math.max(180, span * 2.5) * distance / 100);
 }
 
 /** Add Three's scene fog to a custom shader, using its actual (possibly instanced) position.

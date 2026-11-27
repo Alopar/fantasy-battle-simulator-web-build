@@ -42,7 +42,7 @@ export function createShadowCompositor(renderer) {
 		return mask;
 	};
 	return {
-		render(scene, camera) {
+		render(scene, camera, enabled = true) {
 			if (quad.parent !== scene) scene.add(quad);
 			quad.visible = false;
 			const objects = [];
@@ -50,11 +50,17 @@ export function createShadowCompositor(renderer) {
 				if (object.material && object !== quad) objects.push({ object, material: object.material });
 			});
 			const shadows = objects.filter(({ object }) => object.userData.projectedShadow);
-			const activeMaterials = new Set(shadows.map(item => item.material));
+			const activeMaterials = new Set(enabled ? shadows.map(item => item.material) : []);
 			for (const [source, mask] of maskCache) if (!activeMaterials.has(source)) {
 				mask.dispose(); maskCache.delete(source);
 			}
-			if (!shadows.length) { renderer.render(scene, camera); return; }
+			if (!enabled || !shadows.length) {
+				target.setSize(1, 1);
+				for (const { object } of shadows) object.visible = false;
+				try { renderer.render(scene, camera); }
+				finally { for (const { object } of shadows) object.visible = true; }
+				return;
+			}
 			renderer.getDrawingBufferSize(size); target.setSize(size.x, size.y);
 			const oldTarget = renderer.getRenderTarget(), oldAutoClear = renderer.autoClear;
 			const oldBackground = scene.background, oldAlpha = renderer.getClearAlpha();

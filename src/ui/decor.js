@@ -320,8 +320,16 @@ export function planLandscapeDecor(field, terrain, seed) {
 }
 
 /** Spatial batches share two atlas textures and cull with bounds that include billboard extents. */
-export function createLandscapeDecor(field, terrain, seed) {
+export function createLandscapeDecor(field, terrain, seed, { compact = false, showShadows = true, treeDensity = 100 } = {}) {
 	const items = planLandscapeDecor(field, terrain, seed);
+	// A fixed random order keeps smaller populations evenly spread across the groves.
+	// Raising density restores trees without moving the ones that are already visible.
+	const treeOrder = items.trees.slice();
+	const treeRng = createRng((seed ^ 0x74726565) >>> 0);
+	for (let i = treeOrder.length - 1; i > 0; i--) {
+		const j = treeRng.int(i + 1);
+		[treeOrder[i], treeOrder[j]] = [treeOrder[j], treeOrder[i]];
+	}
 	const canvas = document.createElement('canvas');
 	canvas.width = FRAME_WIDTH * LANDSCAPE_TREE_TYPES.length;
 	canvas.height = FRAME_HEIGHT;
@@ -333,14 +341,34 @@ export function createLandscapeDecor(field, terrain, seed) {
 	const treeAtlas = { canvas, frameCount: LANDSCAPE_TREE_TYPES.length };
 	const shrubAtlas = getShrubAtlas();
 	const textures = [decorTexture(treeAtlas.canvas), decorTexture(shrubAtlas.canvas)];
-	const shadowTextures = [createDecorShadowTexture(treeAtlas), createDecorShadowTexture(shrubAtlas)];
-	// Four broad spatial batches per atlas keep draw calls low even on small fields.
+	// Keep the number of batches bounded even on large maps. Short views can
+	// cull smaller batches without adding hundreds of draw calls per pass.
 	const { outer } = landscapeDecorSettings(field);
 	const origin = -outer - 32;
-	const tile = (Math.max(field.width, field.height) + 2 * outer + 64) / 2;
+	const tile = (Math.max(field.width, field.height) + 2 * outer + 64) / (compact ? 4 : 2);
 	const group = new THREE.Group();
-	const batches = [];
-	[items.trees, items.shrubs].forEach((list, kind) => {
+	group.name = 'battlefield-landscape-decor';
+	const batches = [[], []];
+	let shadowTextures = null;
+	const addShadow = (kind, entry) => {
+		const shadow = createDecorShadows(entry.list, entry.atlas, shadowTextures[kind], entry.scale,
+			PROP_FRAME_WIDTH / PROP_FRAME_HEIGHT, terrain.heightAt);
+		shadow.mesh.name = kind === 0 ? 'landscape-tree-shadows' : 'landscape-shrub-shadows';
+		entry.shadow = shadow;
+		group.add(shadow.mesh);
+	};
+	const removeLayer = (layer) => {
+		group.remove(layer.mesh);
+		layer.dispose();
+	};
+	const clearBatches = (kind) => {
+		for (const { batch, shadow } of batches[kind]) {
+			if (shadow) removeLayer(shadow);
+			removeLayer(batch);
+		}
+		batches[kind].length = 0;
+	};
+	const addBatches = (kind, list) => {
 		const tiles = new Map();
 		for (const item of list) {
 			const key = `${Math.floor((item.x - origin) / tile)},${Math.floor((item.z - origin) / tile)}`;
@@ -348,12 +376,45 @@ export function createLandscapeDecor(field, terrain, seed) {
 			tiles.get(key).push(item);
 		}
 		for (const list of tiles.values()) {
-			const batch = createBillboards(list, kind === 0 ? treeAtlas : shrubAtlas, textures[kind], kind === 0 ? 1 : SHRUB_SCALE);
-			const shadows = createDecorShadows(list, kind === 0 ? treeAtlas : shrubAtlas, shadowTextures[kind],
-				kind === 0 ? 1 : SHRUB_SCALE, PROP_FRAME_WIDTH / PROP_FRAME_HEIGHT, terrain.heightAt);
-			batches.push(batch, shadows);
-			group.add(shadows.mesh, batch.mesh);
+			const atlas = kind === 0 ? treeAtlas : shrubAtlas;
+			const scale = kind === 0 ? 1 : SHRUB_SCALE;
+			const batch = createBillboards(list, atlas, textures[kind], scale);
+			batch.mesh.name = kind === 0 ? 'landscape-trees' : 'landscape-shrubs';
+			const entry = { batch, list, atlas, scale, shadow: null };
+			batches[kind].push(entry);
+			group.add(batch.mesh);
+			if (shadowTextures) addShadow(kind, entry);
 		}
-	});
-	return { group, dispose() { for (const batch of batches) batch.dispose(); for (const texture of [...textures, ...shadowTextures]) texture.dispose(); } };
+	};
+	let currentTreeDensity = null;
+	const setTreeDensity = (density) => {
+		if (density === currentTreeDensity) return;
+		currentTreeDensity = density;
+		clearBatches(0);
+		const trees = density === 100 ? items.trees : treeOrder.slice(0, Math.floor(treeOrder.length * density / 100));
+		addBatches(0, trees);
+	};
+	const setShadowsVisible = (visible) => {
+		if (visible === Boolean(shadowTextures)) return;
+		if (visible) {
+			shadowTextures = [createDecorShadowTexture(treeAtlas), createDecorShadowTexture(shrubAtlas)];
+			batches.forEach((entries, kind) => { for (const entry of entries) addShadow(kind, entry); });
+		} else {
+			for (const entries of batches) for (const entry of entries) {
+				removeLayer(entry.shadow);
+				entry.shadow = null;
+			}
+			for (const texture of shadowTextures) texture.dispose();
+			shadowTextures = null;
+		}
+	};
+	setTreeDensity(treeDensity);
+	addBatches(1, items.shrubs);
+	setShadowsVisible(showShadows);
+	return { group, setTreeDensity, setShadowsVisible, dispose() {
+		setShadowsVisible(false);
+		clearBatches(0);
+		clearBatches(1);
+		for (const texture of textures) texture.dispose();
+	} };
 }

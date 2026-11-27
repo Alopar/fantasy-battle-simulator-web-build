@@ -117,11 +117,11 @@ vec3 summerGround() {
 }
 `;
 
-export function createTerrainMaterial(seed, field) {
+export function createTerrainMaterial(seed, field, detailed = true) {
 	let disposed = false;
 	const cloudTime = { value: 0 };
 	const colors = ['#72934d', '#9b9a66', '#89735a', '#a6a38d'];
-	const textures = colors.map((color, i) => {
+	const textures = (detailed ? colors : colors.slice(0, 1)).map((color, i) => {
 		const canvas = document.createElement('canvas');
 		canvas.width = canvas.height = 1;
 		const ctx = canvas.getContext('2d');
@@ -130,49 +130,55 @@ export function createTerrainMaterial(seed, field) {
 		texture.needsUpdate = true;
 		texture.colorSpace = THREE.SRGBColorSpace;
 		texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-		texture.anisotropy = 8;
+		texture.anisotropy = detailed ? 8 : 2;
 		return texture;
 	});
 	const ready = loadTerrainTextures().then((images) => {
 		if (disposed) return;
-		images.forEach((image, i) => { textures[i].image = image; textures[i].needsUpdate = true; });
+		textures.forEach((texture, i) => { texture.image = images[i]; texture.needsUpdate = true; });
 	});
 	// Standalone scene tools can render the fallback while loading, without unhandled rejections.
 	ready.catch((error) => console.error(error));
 	const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
 	material.name = 'summer-meadow';
 	material.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, {
-			uCloudTime: cloudTime,
-			uCloudProjection: { value: new THREE.Vector2(SUN_DIRECTION.x / SUN_DIRECTION.y, SUN_DIRECTION.z / SUN_DIRECTION.y) },
-			uTerrainField: { value: new THREE.Vector2(field.width, field.height) },
-			uSurfaceScale: { value: Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16)) },
-			uMeadow: { value: textures[0] }, uDryMeadow: { value: textures[1] },
-			uSoil: { value: textures[2] }, uStone: { value: textures[3] },
-			uTerrainSeed: { value: new THREE.Vector2((seed >>> 0) % 997, ((seed >>> 0) * 0.61803398875) % 991) },
-		});
 		shader.vertexShader = 'attribute float aTerrainSun;\nvarying float vTerrainSun;\nvarying vec3 vTerrainPosition;\n' + shader.vertexShader;
 		shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
 			'#include <begin_vertex>\nvTerrainSun = aTerrainSun;\nvTerrainPosition = (modelMatrix * vec4(position, 1.0)).xyz;');
 		// Match radial atmospheric distance used by sprite and overlay shaders.
 		shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>',
 			THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length(mvPosition.xyz)'));
-		shader.fragmentShader = SURFACE_SHADER + shader.fragmentShader;
-		shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= summerGround();');
-		shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
-			#include <normal_fragment_maps>
-			vec2 groundSlope = landSurfaceSlope();
-			vec3 groundSlopeView = mat3(viewMatrix) * vec3(groundSlope.x, 0.0, groundSlope.y);
-			// Add small ground slopes to the existing hill normal; project onto its tangent plane.
-			groundSlopeView -= normal * dot(normal, groundSlopeView);
-			normal = normalize(normal - groundSlopeView);
-		`);
+		if (!detailed) {
+			shader.uniforms.uMeadow = { value: textures[0] };
+			shader.fragmentShader = 'uniform sampler2D uMeadow;\nvarying float vTerrainSun;\nvarying vec3 vTerrainPosition;\n' + shader.fragmentShader;
+			shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= texture2D(uMeadow, vTerrainPosition.xz / 3.0).rgb;');
+		} else {
+			Object.assign(shader.uniforms, {
+				uCloudTime: cloudTime,
+				uCloudProjection: { value: new THREE.Vector2(SUN_DIRECTION.x / SUN_DIRECTION.y, SUN_DIRECTION.z / SUN_DIRECTION.y) },
+				uTerrainField: { value: new THREE.Vector2(field.width, field.height) },
+				uSurfaceScale: { value: Math.max(12, Math.min(65, Math.hypot(field.width, field.height) * 0.16)) },
+				uMeadow: { value: textures[0] }, uDryMeadow: { value: textures[1] },
+				uSoil: { value: textures[2] }, uStone: { value: textures[3] },
+				uTerrainSeed: { value: new THREE.Vector2((seed >>> 0) % 997, ((seed >>> 0) * 0.61803398875) % 991) },
+			});
+			shader.fragmentShader = SURFACE_SHADER + shader.fragmentShader;
+			shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= summerGround();');
+			shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+				#include <normal_fragment_maps>
+				vec2 groundSlope = landSurfaceSlope();
+				vec3 groundSlopeView = mat3(viewMatrix) * vec3(groundSlope.x, 0.0, groundSlope.y);
+				// Add small ground slopes to the existing hill normal; project onto its tangent plane.
+				groundSlopeView -= normal * dot(normal, groundSlopeView);
+				normal = normalize(normal - groundSlopeView);
+			`);
+		}
 		// Occlude only direct sunlight; skylight remains in sheltered valleys.
 		shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
 			THREE.ShaderChunk.lights_fragment_begin.replace(
 				'getDirectionalLightInfo( directionalLight, directLight );',
-				'getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= vTerrainSun * landCloudSun();'));
+				`getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= ${detailed ? 'vTerrainSun * landCloudSun()' : 'vTerrainSun'};`));
 	};
-	material.customProgramCacheKey = () => 'summer-meadow-v8';
+	material.customProgramCacheKey = () => detailed ? 'summer-meadow-v8' : 'summer-meadow-simple';
 	return { material, ready, update(time) { if (Number.isFinite(time)) cloudTime.value = Math.max(0, time); }, dispose() { disposed = true; material.dispose(); textures.forEach((t) => t.dispose()); } };
 }

@@ -7,61 +7,96 @@ export const MIN_GRASS_DENSITY = 25;
 export const MAX_GRASS_DENSITY = 100;
 export const DEFAULT_GRASS_DENSITY = 100;
 
-export function normalizeGrassDensity(value) {
-	return typeof value === 'number' && Number.isFinite(value)
-		? Math.max(MIN_GRASS_DENSITY, Math.min(MAX_GRASS_DENSITY, Math.round(value / 5) * 5))
-		: DEFAULT_GRASS_DENSITY;
+export const GRAPHICS_RANGES = Object.freeze({
+	renderScale: [50, 100],
+	landscapeDistance: [10, 100],
+	terrainDetail: [25, 100],
+	treeDensity: [10, 100],
+	grassDistance: [MIN_GRASS_DISTANCE, MAX_GRASS_DISTANCE],
+	grassDensity: [MIN_GRASS_DENSITY, MAX_GRASS_DENSITY],
+});
+export const GRAPHICS_STEP = 5;
+export const GRAPHICS_TOGGLES = Object.freeze(['showShadows', 'showLandscapeShadows', 'showGrass']);
+
+function normalizeRange(value, [min, max], fallback) {
+	return Number.isFinite(value)
+		? Math.max(min, Math.min(max, Math.round(value / GRAPHICS_STEP) * GRAPHICS_STEP)) : fallback;
 }
 
-export function normalizeGrassDistance(value) {
-	return typeof value === 'number' && Number.isFinite(value)
-		? Math.max(MIN_GRASS_DISTANCE, Math.min(MAX_GRASS_DISTANCE, Math.round(value / 5) * 5))
-		: DEFAULT_GRASS_DISTANCE;
+export function normalizeGrassDensity(value) { return normalizeRange(value, GRAPHICS_RANGES.grassDensity, DEFAULT_GRASS_DENSITY); }
+export function normalizeGrassDistance(value) { return normalizeRange(value, GRAPHICS_RANGES.grassDistance, DEFAULT_GRASS_DISTANCE); }
+
+const quality = Object.freeze({
+	renderScale: 100, landscapeDistance: 100, terrainDetail: 100, treeDensity: 100,
+	showShadows: true, showLandscapeShadows: true,
+	showGrass: true, grassDistance: DEFAULT_GRASS_DISTANCE, grassDensity: DEFAULT_GRASS_DENSITY,
+});
+const performance = Object.freeze({
+	renderScale: 50, landscapeDistance: 10, terrainDetail: 25, treeDensity: 10,
+	showShadows: false, showLandscapeShadows: false,
+	showGrass: false, grassDistance: MIN_GRASS_DISTANCE, grassDensity: MIN_GRASS_DENSITY,
+});
+const presets = new Map([['performance', performance], ['quality', quality]]);
+export const GRAPHICS_PRESET_IDS = Object.freeze([...presets.keys()]);
+
+function isMobileDevice() {
+	return navigator.userAgentData?.mobile === true || /Android|iPad|iPhone|iPod/i.test(navigator.userAgent)
+		|| navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
+		|| globalThis.matchMedia?.('(pointer: coarse) and (hover: none)').matches === true;
 }
 
 const STORAGE_KEY = 'fantasy-battle-simulator.graphics.v1';
-let showGrass = true;
-let grassDistance = DEFAULT_GRASS_DISTANCE;
-let grassDensity = DEFAULT_GRASS_DENSITY;
+let settings = { ...(typeof navigator !== 'undefined' && isMobileDevice() ? performance : quality) };
 try {
 	const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-	if (typeof saved?.showGrass === 'boolean') showGrass = saved.showGrass;
-	grassDistance = normalizeGrassDistance(saved?.grassDistance);
-	grassDensity = normalizeGrassDensity(saved?.grassDensity);
+	for (const key of GRAPHICS_TOGGLES) if (typeof saved?.[key] === 'boolean') settings[key] = saved[key];
+	for (const [key, range] of Object.entries(GRAPHICS_RANGES)) settings[key] = normalizeRange(saved?.[key], range, settings[key]);
+	if (saved && !Number.isFinite(saved.treeDensity)) {
+		const previousPreset = [...presets.values()].find(preset => matchesPreset(preset, 'treeDensity'));
+		if (previousPreset) settings.treeDensity = previousPreset.treeDensity;
+	}
 } catch { /* Storage is optional; keep the default. */ }
 
 /** @type {Set<() => void>} */
 const listeners = new Set();
 
-export function getGraphicsSettings() { return { showGrass, grassDistance, grassDensity }; }
+export function getGraphicsSettings() { return { ...settings }; }
 
-/** @param {boolean} visible */
-export function setGrassVisible(visible) {
-	if (typeof visible !== 'boolean' || showGrass === visible) return;
-	showGrass = visible;
+function matchesPreset(preset, ignoredKey) {
+	return Object.keys(preset).every(key => key === ignoredKey || settings[key] === preset[key]);
+}
+
+export function getGraphicsPreset() {
+	for (const [id, preset] of presets) {
+		if (matchesPreset(preset)) return id;
+	}
+	return null;
+}
+
+export function setGraphicsPreset(id) {
+	const preset = presets.get(id);
+	if (!preset) return;
+	settings = { ...preset };
 	publish();
 }
 
-/** @param {number} distance Distance in world cells. */
-export function setGrassDistance(distance) {
-	if (typeof distance !== 'number' || !Number.isFinite(distance)) return;
-	const value = normalizeGrassDistance(distance);
-	if (grassDistance === value) return;
-	grassDistance = value;
+export function setGraphicsSetting(key, value) {
+	if (GRAPHICS_TOGGLES.includes(key)) {
+		if (typeof value !== 'boolean') return;
+	} else if (Object.hasOwn(GRAPHICS_RANGES, key)) {
+		value = normalizeRange(value, GRAPHICS_RANGES[key], settings[key]);
+	} else return;
+	if (settings[key] === value) return;
+	settings[key] = value;
 	publish();
 }
 
-/** @param {number} percent Percentage of the original grass population. */
-export function setGrassDensity(percent) {
-	if (typeof percent !== 'number' || !Number.isFinite(percent)) return;
-	const value = normalizeGrassDensity(percent);
-	if (grassDensity === value) return;
-	grassDensity = value;
-	publish();
-}
+export function setGrassVisible(value) { setGraphicsSetting('showGrass', value); }
+export function setGrassDistance(value) { setGraphicsSetting('grassDistance', value); }
+export function setGrassDensity(value) { setGraphicsSetting('grassDensity', value); }
 
 function publish() {
-	try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ showGrass, grassDistance, grassDensity })); } catch { /* Keep the in-memory choice. */ }
+	try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* Keep the in-memory choice. */ }
 	for (const listener of listeners) listener();
 }
 
