@@ -5,6 +5,7 @@ import { bindLocale, t } from '../i18n/index.js';
 import { getBattleSeed } from './battleSettings.js';
 import { escapeHtml } from './format.js';
 import { drawPresetThumbnail } from './presetView.js';
+import { bindSortable } from './input/sortable.js';
 import { createComponent, mountToolkit } from './toolkit/index.js';
 
 /**
@@ -258,127 +259,27 @@ export function createMenu(container, options) {
 		for (const preset of presets) list.insertBefore([...list.querySelectorAll('.preset-item')].find(item => item.dataset.id === preset.id), list.lastElementChild);
 
 	};
-	let drag = null;
-	let suppressClick = false;
-	const clearDrag = () => {
-		if (!drag) return;
-		const previous = drag;
-		drag = null;
-		cancelAnimationFrame(previous.frame);
-		previous.ghost?.remove();
-		previous.item.classList.remove('dragging');
-		root.classList.remove('army-reordering');
-		// Do not reinsert a clicked card before the browser dispatches click.
-		// Only an actual drag changes the temporary DOM order.
-		if (previous.active) {
-			const list = root.querySelector('.preset-list');
-			for (const preset of presets) list.insertBefore([...list.querySelectorAll('.preset-item')].find(item => item.dataset.id === preset.id), list.lastElementChild);
-		}
-		if (root.hasPointerCapture(previous.pointerId)) root.releasePointerCapture(previous.pointerId);
-	};
-	const onPointerDown = event => {
-		const item = event.target.closest('.preset-item');
-		if (!item || event.target.closest('button') || event.button !== 0) return;
-		drag = { item, pointerId:event.pointerId, x:event.clientX, y:event.clientY, active:false, index:presets.findIndex(preset => preset.id === item.dataset.id) };
-	};
-	const updateDrag = () => {
-		if (!drag?.active) return;
-		const list = root.querySelector('.preset-list');
-		const bounds = list.getBoundingClientRect();
-		const rootBounds = root.getBoundingClientRect();
-		const scale = rootBounds.width / root.offsetWidth;
-		drag.ghost.style.transform = `translate(${(drag.x - rootBounds.left - drag.offsetX) / scale}px, ${(drag.y - rootBounds.top - drag.offsetY) / scale}px) rotate(1deg)`;
-		const edge = 48;
-		if (drag.y < bounds.top + edge) list.scrollTop -= Math.min(14, (bounds.top + edge - drag.y) / scale / 4);
-		else if (drag.y > bounds.bottom - edge) list.scrollTop += Math.min(14, (drag.y - bounds.bottom + edge) / scale / 4);
-		const others = [...list.querySelectorAll('.preset-item')].filter(item => item !== drag.item);
-		// Use layout positions, so an in-flight animation cannot move the threshold.
-		const listY = bounds.top + list.clientTop * scale;
-		const before = others.find(item => drag.y < listY + (item.offsetTop - list.scrollTop + item.offsetHeight / 2) * scale);
-		const index = before ? others.indexOf(before) : others.length;
-		if (index !== drag.index) {
-			const positions = new Map(others.map(item => [item, item.getBoundingClientRect().top]));
-			list.insertBefore(drag.item, before ?? list.lastElementChild);
-			drag.index = index;
-			if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-				for (const item of others) {
-					const delta = (positions.get(item) - item.getBoundingClientRect().top) / scale;
-					item.getAnimations().forEach(animation => animation.cancel());
-					if (Math.abs(delta) > 1) item.animate([{ transform:`translateY(${delta}px)` }, { transform:'translateY(0)' }], { duration:180, easing:'cubic-bezier(.2,.8,.2,1)' });
-				}
-			}
-		}
-		drag.frame = requestAnimationFrame(updateDrag);
-	};
-	const onPointerMove = event => {
-		if (!drag || event.pointerId !== drag.pointerId) return;
-		if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-		event.preventDefault();
-		if (!drag.active) {
-			root.setPointerCapture(event.pointerId);
-			const rect = drag.item.getBoundingClientRect();
-			const scale = root.getBoundingClientRect().width / root.offsetWidth;
-			drag.offsetX = drag.x - rect.left;
-			drag.offsetY = drag.y - rect.top;
-			drag.ghost = drag.item.cloneNode(true);
-			drag.ghost.classList.add('preset-drag-ghost');
-			drag.ghost.removeAttribute('role');
-			drag.ghost.removeAttribute('data-id');
-			drag.ghost.setAttribute('aria-hidden', 'true');
-			drag.ghost.inert = true;
-			drag.ghost.style.width = `${rect.width / scale}px`;
-			drag.ghost.style.height = `${rect.height / scale}px`;
-			const originalCanvases = drag.item.querySelectorAll('canvas');
-			drag.ghost.querySelectorAll('canvas').forEach((canvas, index) => {
-				canvas.width = originalCanvases[index].width;
-				canvas.height = originalCanvases[index].height;
-				canvas.getContext('2d').drawImage(originalCanvases[index], 0, 0);
-			});
-			root.appendChild(drag.ghost);
-			drag.item.classList.add('dragging');
-			root.classList.add('army-reordering');
-			drag.active = true;
-			drag.frame = requestAnimationFrame(updateDrag);
-		}
-		drag.x = event.clientX;
-		drag.y = event.clientY;
-	};
-	const onPointerUp = event => {
-		if (!drag || event.pointerId !== drag.pointerId) return;
-		const { item, index, active } = drag;
-		const targetSlot = document.elementFromPoint(event.clientX, event.clientY)?.closest('.battle-slot');
-		clearDrag();
-		if (active) {
-			suppressClick = true;
-			if (targetSlot) { activeSide = Number(targetSlot.dataset.side); selectItem(item.dataset.id); }
-			else movePreset(item.dataset.id, index);
-			setTimeout(() => { suppressClick = false; }, 0);
-		}
-	};
-	const blockDragClick = event => {
-		if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
-	};
-	const cancelDrag = event => { if (event.type !== 'keydown' || event.key === 'Escape') clearDrag(); };
-	root.addEventListener('pointerdown', onPointerDown);
-	root.addEventListener('pointermove', onPointerMove);
-	root.addEventListener('pointerup', onPointerUp);
-	root.addEventListener('pointercancel', cancelDrag);
-	root.addEventListener('lostpointercapture', cancelDrag);
-	root.addEventListener('keydown', cancelDrag);
-	root.addEventListener('click', blockDragClick, true);
-
+	const sorting = bindSortable({
+		list: armyList,
+		layer: root,
+		itemSelector: '.preset-item',
+		itemFromTarget: target => target.closest('button') ? null : target.closest('.preset-item'),
+		ghostClass: 'preset-drag-ghost',
+		sortingClass: 'army-reordering',
+		onReorder: (item, _from, index) => movePreset(item.dataset.id, index),
+		onDrop(item, target) {
+			const slot = target?.closest('.battle-slot');
+			if (!slot || !root.contains(slot)) return false;
+			activeSide = Number(slot.dataset.side);
+			selectItem(item.dataset.id);
+			return true;
+		},
+	});
 	root.addEventListener('keydown', onKey);
 	root.addEventListener('click', onClick);
 
 	const dispose = () => {
-		clearDrag();
-		root.removeEventListener('pointerdown', onPointerDown);
-		root.removeEventListener('pointermove', onPointerMove);
-		root.removeEventListener('pointerup', onPointerUp);
-		root.removeEventListener('pointercancel', cancelDrag);
-		root.removeEventListener('lostpointercapture', cancelDrag);
-		root.removeEventListener('keydown', cancelDrag);
-		root.removeEventListener('click', blockDragClick, true);
+		sorting.dispose();
 		closeDeleteDialog?.();
 		unsubscribe();
 		scrollResize.disconnect();

@@ -2,6 +2,8 @@ import {openSquadComposition} from './squadComposition.js';
 import {SQUAD_ORDERS, TARGET_PRIORITIES, SPELL_PRIORITIES, squadOrder} from '../core/orders.js';
 import {BATTLE_ZONES} from '../core/battle-zones.js';
 import {stageScale} from './stage.js';
+import {bindDeploymentField} from './input/deploymentField.js';
+import {pointerPoint} from './input/pointers.js';
 /** Formation-based army editor. All mutations are validated before entering history. */
 import {normalizeArmy, armyToJson, armyDeployment, formationLayout, squadGroups, squadSize, squadHasShooters, squadHasCasters, squadSupportsOrder, entityId, ARMY_FORMATIONS} from '../core/army.js';
 import {UNIT_TYPE_LIST, footprintOf} from '../data/units.js';
@@ -14,7 +16,7 @@ import {createComponent, mountToolkit, applyComponentAppearance, getSavedAppeara
 export function createEditor(container,{preset,onSave,onBack}) {
  const ru=getLocale()==='ru', label=(a,b)=>ru?a:b;
  if(preset.officers?.length)console.warn('Discarding unsupported independent officers',preset.officers);
- let army=normalizeArmy({...preset,officers:[]}), selected=null, placing=null, hover=null, zoom=7, panX=0, panY=0, pan=null, viewSize=null, drag=null, editGroup=null;
+ let army=normalizeArmy({...preset,officers:[]}), selected=null, placing=null, hover=null, zoom=7, panX=0, panY=0, viewSize=null, drag=null, editGroup=null;
  let draftGroups=[{type:'warrior',count:60}], composition=null;
  const undo=[],redo=[], icons=createDeploymentIcons();
  const formationNames={block:label('Квадрат','Square'),'block-front':label('Блок фронт','Front block'),'block-flank':label('Блок фланг','Flank block'),line:label('Линия','Line'),'double-line':label('Двойная линия','Double line'),'triple-line':label('Тройная линия','Triple line')};
@@ -30,7 +32,7 @@ export function createEditor(container,{preset,onSave,onBack}) {
  <aside class="squad-library"><div class="squad-roster"><h3 class="deployment-section-title">${label('Состав армии','Army roster')} <span class="squad-roster-count"></span></h3><div class="squad-list"><div class="squad-list-entries"></div><div class="preset-create-slot squad-create-slot"><button type="button" data-action="new" aria-label="${label('Новый отряд','New squad')}" title="${label('Новый отряд','New squad')}">+</button></div></div></div><input type="hidden" name="type" value="warrior"></aside>
  <div class="squad-workspace"><div class="deployment-toolbar"><span class="deployment-section-title">${label('Расстановка','Deployment')}</span><div class="edit-actions"><button class="k-action" data-action="undo" title="${label('Отменить','Undo')} · Ctrl+Z" aria-label="${label('Отменить','Undo')}">↶</button><button class="k-action" data-action="redo" title="${label('Вернуть','Redo')} · Ctrl+Y" aria-label="${label('Вернуть','Redo')}">↷</button></div><div class="zoom-group"><button class="k-action" data-action="zoom-out" aria-label="${label('Отдалить','Zoom out')}">−</button><span class="zoom-value"></span><button class="k-action" data-action="zoom-in" aria-label="${label('Приблизить','Zoom in')}">＋</button><button class="k-action" data-action="fit">${label('Всё поле','Fit field')}</button></div></div>
  <div class="squad-stage"><canvas tabindex="0" aria-label="${label('Поле армии','Army field')}"></canvas><div class="squad-placement-bar" hidden><span class="squad-mode" role="status"></span><button class="k-action" data-action="cancel" hidden>${label('Отменить','Cancel')} <kbd>Esc</kbd></button></div></div><section class="battle-plan"></section></div>
- <aside class="squad-details"><div class="squad-inspector"><h3 class="deployment-section-title squad-inspector-title"></h3><div class="squad-selection"></div><div class="squad-parameters">
+ <aside class="squad-details"><div class="squad-inspector"><header class="squad-inspector-header"><h3 class="deployment-section-title squad-inspector-title"></h3><button type="button" class="k-action k-action-icon" data-action="squad-menu" aria-haspopup="menu" aria-label="${label('Действия с отрядом','Squad actions')}" hidden>⋯</button></header><div class="squad-selection"></div><div class="squad-parameters">
 
  <label>${label('Формация','Formation')}<select name="formation">${ARMY_FORMATIONS.map(value=>`<option value="${value}">${formationNames[value]}</option>`).join('')}</select></label>
  <label>${label('Строй','Spacing')}<select name="density"><option value="closed">${label('Плотный','Dense')}</option><option value="open">${label('Редкий','Sparse')}</option><option value="scattered">${label('Рассеянный','Scattered')}</option></select></label>
@@ -99,6 +101,7 @@ export function createEditor(container,{preset,onSave,onBack}) {
   root.querySelector('.squad-selection').innerHTML=s?`<div class="squad-selection-units" aria-label="${label('Состав отряда','Squad composition')}">${squadGroups(s).map(g=>`<span class="squad-unit-chip" title="${escapeHtml(unitName(g.type))}" aria-label="${escapeHtml(unitName(g.type))}: ${g.count}">${portrait(g.type)}<span>× ${g.count}</span></span>`).join('')}</div>`:`<p>${label('Создайте отряд и укажите его состав.','Create a squad and choose its composition.')}</p>`;
   root.querySelector('.squad-parameters').hidden=!s;
   root.querySelector('.squad-inspector-title').textContent=s?label('Выбранный отряд','Selected squad'):label('Новый отряд','New squad');
+  root.querySelector('[data-action="squad-menu"]').hidden=!s;
   root.querySelector('.squad-total').innerHTML=`<strong>${army.units.length.toLocaleString(ru?'ru':'en')}</strong><span>/ 10 000 · ${label('бойцов','units')}</span>`;
   root.querySelector('.squad-roster-count').textContent=entries().length;
   root.querySelector('[data-action="undo"]').disabled=!undo.length;root.querySelector('[data-action="redo"]').disabled=!redo.length;
@@ -143,7 +146,7 @@ export function createEditor(container,{preset,onSave,onBack}) {
  }
  function hit(point) {return point&&entries().findLast(s=>{const b=bounds(s);return point.x>=s.x&&point.x<s.x+b.depth&&point.y>=s.y&&point.y<s.y+b.front;});}
  function candidate() {
-  if(!hover||pan)return null;
+  if(!hover)return null;
   if(drag?.active) {
    const b=bounds(drag.entity);
    return {...drag.entity,x:Math.max(Math.min(0,100-b.depth),Math.min(100-b.depth,hover.x-drag.offset.x)),y:Math.max(Math.min(0,100-b.front),Math.min(100-b.front,hover.y-drag.offset.y))};
@@ -159,7 +162,7 @@ export function createEditor(container,{preset,onSave,onBack}) {
   return next;
  }
  function draw() {
-  field.style.cursor=pan||drag?.active?'grabbing':hit(hover)&&!placing?'grab':placing?'crosshair':'default';
+  field.style.cursor=drag?.active?'grabbing':hit(hover)&&!placing?'grab':placing?'crosshair':'default';
   root.querySelector('.zoom-value').textContent=`${Math.round(zoom/7*100)}%`;
   const w=stage.clientWidth,h=stage.clientHeight,dpr=devicePixelRatio||1;
   if(w<=0||h<=0)return;
@@ -216,16 +219,27 @@ export function createEditor(container,{preset,onSave,onBack}) {
   }
   ctx.restore();
  }
- const locate=e=>{const r=field.getBoundingClientRect(),y=(e.clientY-r.top)/stageScale();if(y<40)return null;return{x:Math.floor(((e.clientX-r.left)/stageScale()-panX)/zoom),y:Math.floor((y-panY)/zoom)};};
+ function locate(point) {
+  const rect=field.getBoundingClientRect(),scale=stageScale(),y=(point.y-rect.top)/scale;
+  if(y<40)return null;
+  return {x:Math.floor(((point.x-rect.left)/scale-panX)/zoom),y:Math.floor((y-panY)/zoom)};
+ }
+ function transformView(x,y,dx,dy,factor) {
+  const old=zoom;
+  zoom=Math.max(3,Math.min(48,zoom*factor));
+  panX=x-(x-dx-panX)*zoom/old;
+  panY=y-(y-dy-panY)*zoom/old;
+ }
  root.addEventListener('click',e=>{
   const id=e.target.closest('[data-select]')?.dataset.select;if(id){select(id);return;}
-  const action=e.target.closest('[data-action]')?.dataset.action,s=current();
+  const button=e.target.closest('[data-action]'), action=button?.dataset.action,s=current();
   try {
    if(action==='new')editComposition(true);
    if(action==='composition'){const id=e.target.closest('[data-edit-squad]')?.dataset.editSquad;if(id)select(id);editComposition();}
    if(action==='cancel') {placing=null;hover=null;refresh();}
    if(action==='fit') {zoom=Math.max(3,Math.min((stage.clientWidth-64)/100,(stage.clientHeight-88)/100));panX=(stage.clientWidth-100*zoom)/2;panY=40+(stage.clientHeight-40-100*zoom)/2;draw();}
-   if(action==='zoom-in'||action==='zoom-out') {const old=zoom;zoom=Math.max(3,Math.min(48,zoom*(action==='zoom-in'?1.18:.85)));panX=stage.clientWidth/2-(stage.clientWidth/2-panX)*zoom/old;panY=stage.clientHeight/2-(stage.clientHeight/2-panY)*zoom/old;draw();}
+   if(action==='zoom-in'||action==='zoom-out') {transformView(stage.clientWidth/2,stage.clientHeight/2,0,0,action==='zoom-in'?1.18:.85);draw();}
+   if(action==='squad-menu'&&s) {const rect=button.getBoundingClientRect();openMenu(s.id,{x:rect.left,y:rect.bottom});}
    if(action==='back') onBack();
    if(action==='save') {const next=normalizeArmy({...army,name:input('name').value});onSave(next);}
    if(action==='copy'&&s) {closeMenu();const entity={...structuredClone(s),id:entityId()};select(s.id);selected=null;placing={entity};hover=null;refresh();field.focus();}
@@ -233,7 +247,7 @@ export function createEditor(container,{preset,onSave,onBack}) {
    if(action==='undo'||action==='redo') history(action);
   } catch(err) {error.textContent=err.message;}
  });
- function history(action) {closeMenu();editGroup=null;drag=null;const from=action==='undo'?undo:redo,to=action==='undo'?redo:undo;if(!from.length)return;to.push(armyToJson(army));army=normalizeArmy(from.pop());input('name').value=army.name;selected=null;placing=null;hover=null;refresh();}
+ function history(action) {fieldInput.cancel();closeMenu();editGroup=null;const from=action==='undo'?undo:redo,to=action==='undo'?redo:undo;if(!from.length)return;to.push(armyToJson(army));army=normalizeArmy(from.pop());input('name').value=army.name;selected=null;placing=null;hover=null;refresh();}
  const parameterNames=['formation','density','order','targetPriority','spellPriority'];
  function updateParameters(event) {
   if(!parameterNames.includes(event.target.name))return;
@@ -263,48 +277,60 @@ export function createEditor(container,{preset,onSave,onBack}) {
  root.addEventListener('change',e=>{updateParameters(e);if(e.target===input('name'))commit({...army,name:input('name').value});});
  const menu=root.querySelector('.squad-context-menu');
  function closeMenu(restore=false) {if(menu.hidden)return;menu.hidden=true;if(restore)field.focus();}
- function openMenu(id,event) {
-  event.preventDefault();select(id);hover=null;draw();menu.hidden=false;
+ function openMenu(id,point) {
+  fieldInput.cancel();
+  select(id);hover=null;draw();menu.hidden=false;
   const rect=root.getBoundingClientRect(),scale=stageScale();
-  menu.style.left=`${Math.max(8,Math.min((event.clientX-rect.left)/scale,root.clientWidth-menu.offsetWidth-8))}px`;
-  menu.style.top=`${Math.max(8,Math.min((event.clientY-rect.top)/scale,root.clientHeight-menu.offsetHeight-8))}px`;
+  menu.style.left=`${Math.max(8,Math.min((point.x-rect.left)/scale,root.clientWidth-menu.offsetWidth-8))}px`;
+  menu.style.top=`${Math.max(8,Math.min((point.y-rect.top)/scale,root.clientHeight-menu.offsetHeight-8))}px`;
   menu.querySelector('button').focus();
  }
  const menuAbort=new AbortController();
  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))closeMenu();},{signal:menuAbort.signal});
- root.addEventListener('contextmenu',e=>{const id=e.target.closest('[data-select]')?.dataset.select;if(id)openMenu(id,e);});
+ root.addEventListener('contextmenu',e=>{
+  const id=e.target.closest('[data-select]')?.dataset.select;
+  if(id&&e.pointerType!=='touch'){e.preventDefault();openMenu(id,pointerPoint(e));}
+ });
  menu.addEventListener('keydown',e=>{
   const buttons=[...menu.querySelectorAll('button')];
   if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const index=buttons.indexOf(document.activeElement);buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(index+(e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus();}
   if(e.key==='Tab')closeMenu();
  });
- field.addEventListener('contextmenu',e=>{e.preventDefault();const entity=hit(locate(e));if(entity)openMenu(entity.id,e);else closeMenu();});
- field.addEventListener('pointerdown',e=>{
-  if(e.button!==0&&e.button!==1)return;
-  field.focus();closeMenu();hover=locate(e);
-  if(e.button===1){pan={x:e.clientX,y:e.clientY};field.setPointerCapture(e.pointerId);e.preventDefault();return;}
-  const entity=hit(hover);
-  if(entity&&!placing){select(entity.id);drag={entity:structuredClone(entity),offset:{x:hover.x-entity.x,y:hover.y-entity.y},active:true};field.setPointerCapture(e.pointerId);stage.classList.add('dragging');draw();return;}
-  if(selected){select(null);hover=null;draw();return;}
-  const c=candidate();if(c&&commit(nextWith(c,null))){placing=null;select(c.id);}
+ field.addEventListener('contextmenu',e=>{
+  e.preventDefault();if(e.pointerType==='touch'||fieldInput.active)return;
+  const point=pointerPoint(e),entity=hit(locate(point));
+  if(entity)openMenu(entity.id,point);else closeMenu();
  });
- field.addEventListener('pointermove',e=>{
-  if(pan){panX+=(e.clientX-pan.x)/stageScale();panY+=(e.clientY-pan.y)/stageScale();pan={x:e.clientX,y:e.clientY};}
-  hover=locate(e);
-  draw();
+ const fieldInput=bindDeploymentField(field,{
+  startDrag(point){
+   hover=locate(point);
+   const entity=hit(hover);
+   if(!entity||placing)return false;
+   select(entity.id);
+   drag={entity:structuredClone(entity),offset:{x:hover.x-entity.x,y:hover.y-entity.y},active:true};
+   stage.classList.add('dragging');draw();
+   return true;
+  },
+  previewDrag(point){hover=locate(point);draw();},
+  drop(point){
+   hover=locate(point);const moved=drag?.active?candidate():null;
+   drag=null;stage.classList.remove('dragging');
+   if(moved)commit(nextWith(moved,moved.id));
+  },
+  cancelDrag(){drag=null;stage.classList.remove('dragging');},
+  activate(point){
+   hover=locate(point);
+   if(selected){select(null);return;}
+   const c=candidate();if(c&&commit(nextWith(c,null))){placing=null;select(c.id);}else draw();
+  },
+  hover(point){hover=point?locate(point):null;draw();},
+  transform(point,dx,dy,factor){
+   const rect=field.getBoundingClientRect(),scale=stageScale();
+   transformView((point.x-rect.left)/scale,(point.y-rect.top)/scale,dx/scale,dy/scale,factor);
+   hover=null;draw();
+  },
  });
- field.addEventListener('pointerup',e=>{
-  if(e.button===0&&drag){hover=locate(e);const moved=drag.active?candidate():null;
-   if(moved)commit(nextWith(moved,moved.id));drag=null;refresh();
-  }
-  pan=null;if(field.hasPointerCapture(e.pointerId))field.releasePointerCapture(e.pointerId);
- });
- function cancelPointer(){pan=null;drag=null;hover=null;stage.classList.remove('dragging');draw();}
- field.addEventListener('pointercancel',cancelPointer);
- field.addEventListener('lostpointercapture',cancelPointer);
- field.addEventListener('pointerleave',()=>{if(!drag&&!pan){hover=null;draw();}});
- field.addEventListener('wheel',e=>{e.preventDefault();const r=field.getBoundingClientRect(),x=(e.clientX-r.left)/stageScale(),y=(e.clientY-r.top)/stageScale(),old=zoom;zoom=Math.max(3,Math.min(48,zoom*(e.deltaY>0?.85:1.18)));panX=x-(x-panX)*zoom/old;panY=y-(y-panY)*zoom/old;draw();},{passive:false});
- const key=e=>{if(composition)return;if(e.code==='Escape'){e.preventDefault();if(!menu.hidden){closeMenu(true);return;}drag=null;pan=null;placing=null;hover=null;select(null);return;}if(e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])'))return;if(e.code==='Delete'&&current()){e.preventDefault();cancelPointer();root.querySelector('[data-action="delete"]').click();return;}if(e.ctrlKey&&e.code==='KeyZ'){e.preventDefault();history(e.shiftKey?'redo':'undo');}if(e.ctrlKey&&e.code==='KeyY'){e.preventDefault();history('redo');}};
+ const key=e=>{if(composition)return;if(e.code==='Escape'){e.preventDefault();if(!menu.hidden){closeMenu(true);return;}fieldInput.cancel();placing=null;hover=null;select(null);return;}if(e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])'))return;if(e.code==='Delete'&&current()){e.preventDefault();fieldInput.cancel();root.querySelector('[data-action="delete"]').click();return;}if(e.ctrlKey&&e.code==='KeyZ'){e.preventDefault();history(e.shiftKey?'redo':'undo');}if(e.ctrlKey&&e.code==='KeyY'){e.preventDefault();history('redo');}};
  root.addEventListener('keydown',key);const resize=new ResizeObserver(draw);resize.observe(stage);controls();refresh();
- return {dispose(){composition?.dispose();menuAbort.abort();resize.disconnect();rosterResize.disconnect();icons.clear();toolkit.dispose();root.remove();}};
+ return {dispose(){fieldInput.dispose();composition?.dispose();menuAbort.abort();resize.disconnect();rosterResize.disconnect();icons.clear();toolkit.dispose();root.remove();}};
 }

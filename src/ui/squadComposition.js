@@ -1,3 +1,4 @@
+import {bindSortable} from './input/sortable.js';
 import {UNIT_TYPE_LIST} from '../data/units.js';
 import {unitName, getLocale} from '../i18n/index.js';
 import {escapeHtml} from './format.js';
@@ -6,7 +7,7 @@ import {createComponent, getSavedAppearance} from './toolkit/index.js';
 /** Composition is a draft until Apply; closing never mutates the army. */
 export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClose}) {
  const ru=getLocale()==='ru',label=(a,b)=>ru?a:b;
- let draft=structuredClone(groups),dragged=null;
+ let draft=structuredClone(groups);
  const previousFocus=document.activeElement;
  const overlay=document.createElement('div');overlay.className='modal settings-modal squad-composition';
  const portrait=type=>`<canvas class="squad-portrait" width="80" height="80" data-portrait="${escapeHtml(type)}" aria-hidden="true"></canvas>`;
@@ -78,6 +79,7 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
  }
  const previewResize=new ResizeObserver(entries=>{for(const entry of entries)paintUnits(entry.target);});
  function render() {
+  sorting.cancel();
   previewResize.disconnect();
   list.innerHTML=draft.map((g,i)=>`<div class="squad-composition-group" data-group="${i}"><div class="squad-group-count"></div><div class="squad-group-figures" tabindex="0" role="group" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"><canvas class="squad-group-preview" data-type="${escapeHtml(g.type)}" aria-hidden="true"></canvas></div><div class="squad-group-actions preset-card-actions"></div></div>`).join('')||`<div class="squad-composition-empty"><span aria-hidden="true">◇</span><strong>${label('Отряд пока пуст','Your squad is empty')}</strong><p>${label('Добавьте юнитов из списка слева.','Add units from the list on the left.')}</p></div>`;
   for(const [i,row] of [...list.querySelectorAll('[data-group]')].entries()) {
@@ -95,7 +97,7 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
   for(const canvas of list.querySelectorAll('.squad-group-preview'))paintUnits(canvas);toolkit.refresh();total();syncGroupsScroll();
  }
  function total(){const invalid=[...list.querySelectorAll('input[type="number"]')].some(input=>!input.value||!input.validity.valid);const count=draft.reduce((n,g)=>n+g.count,0);overlay.querySelector('.squad-composition-total').innerHTML=`<strong>${count.toLocaleString(ru?'ru':'en')}</strong><span>${label('бойцов в отряде','units in squad')}</span>`;overlay.querySelector('[data-compose="apply"]').disabled=invalid||!count||count>10000;}
- function close(){cancelDrag();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();previousFocus?.focus();onClose();}
+ function close(){sorting.dispose();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();previousFocus?.focus();onClose();}
  function move(from,to){const [g]=draft.splice(from,1);draft.splice(to,0,g);render();}
  overlay.addEventListener('click',e=>{
   const el=e.target.closest('button');if(!el)return;
@@ -117,55 +119,18 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
   if(e.target===search){const query=e.target.value.trim().toLocaleLowerCase();for(const el of palette.children)el.hidden=!el.textContent.toLocaleLowerCase().includes(query);overlay.querySelector('.squad-search-empty').hidden=[...palette.children].some(el=>!el.hidden);syncPaletteScroll();return;}
   const row=e.target.closest('[data-group]');if(row&&e.target.type==='number')updateCount(row,e.target.value);
  });
- function cancelDrag() {
-  if(!dragged)return;
-  const previous=dragged;dragged=null;cancelAnimationFrame(previous.frame);previous.ghost?.remove();
-  previous.row.classList.remove('dragging');overlay.classList.remove('squad-group-reordering');
-  if(previous.active)for(const row of [...list.children].sort((a,b)=>Number(a.dataset.group)-Number(b.dataset.group)))list.append(row);
-  if(overlay.hasPointerCapture(previous.pointer))overlay.releasePointerCapture(previous.pointer);
- }
- function updateDrag() {
-  if(!dragged?.active)return;
-  const bounds=list.getBoundingClientRect(),rootBounds=overlay.getBoundingClientRect(),scale=rootBounds.width/overlay.offsetWidth;
-  dragged.ghost.style.transform=`translate(${(dragged.x-rootBounds.left-dragged.offsetX)/scale}px,${(dragged.y-rootBounds.top-dragged.offsetY)/scale}px) rotate(1deg)`;
-  if(dragged.y<bounds.top+48)list.scrollTop-=Math.min(14,(bounds.top+48-dragged.y)/scale/4);
-  else if(dragged.y>bounds.bottom-48)list.scrollTop+=Math.min(14,(dragged.y-bounds.bottom+48)/scale/4);
-  const others=[...list.children].filter(row=>row!==dragged.row),listY=bounds.top+list.clientTop*scale;
-  const before=others.find(row=>dragged.y<listY+(row.offsetTop-list.scrollTop+row.offsetHeight/2)*scale),index=before?others.indexOf(before):others.length;
-  if(index!==dragged.index){
-   const positions=new Map(others.map(row=>[row,row.getBoundingClientRect().top]));list.insertBefore(dragged.row,before??null);dragged.index=index;
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const row of others){const delta=(positions.get(row)-row.getBoundingClientRect().top)/scale;row.getAnimations().forEach(a=>a.cancel());if(Math.abs(delta)>1)row.animate([{transform:`translateY(${delta}px)`},{transform:'translateY(0)'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});}
-  }
-  dragged.frame=requestAnimationFrame(updateDrag);
- }
- list.addEventListener('pointerdown',e=>{
-  if(e.button!==0||!e.target.closest('.squad-group-figures'))return;
-  const row=e.target.closest('[data-group]');dragged={row,pointer:e.pointerId,from:Number(row.dataset.group),index:Number(row.dataset.group),x:e.clientX,y:e.clientY,active:false};
+ const sorting=bindSortable({
+  list,layer:overlay,itemSelector:'[data-group]',
+  itemFromTarget:target=>target.closest('.squad-group-figures')?.closest('[data-group]'),
+  ghostClass:'squad-group-drag-ghost',sortingClass:'squad-group-reordering',
+  onReorder:(_row,from,to)=>move(from,to),
  });
- overlay.addEventListener('pointermove',e=>{
-  if(!dragged||e.pointerId!==dragged.pointer)return;
-  if(!dragged.active&&Math.hypot(e.clientX-dragged.x,e.clientY-dragged.y)<6)return;
-  e.preventDefault();
-  if(!dragged.active){
-   overlay.setPointerCapture(e.pointerId);
-   const rect=dragged.row.getBoundingClientRect(),scale=overlay.getBoundingClientRect().width/overlay.offsetWidth;
-   dragged.offsetX=dragged.x-rect.left;dragged.offsetY=dragged.y-rect.top;
-   const ghost=dragged.row.cloneNode(true);dragged.ghost=ghost;ghost.classList.add('squad-group-drag-ghost');ghost.removeAttribute('data-group');ghost.setAttribute('aria-hidden','true');ghost.inert=true;
-   for(const el of ghost.querySelectorAll('[data-k-id],[id]')){el.removeAttribute('data-k-id');el.removeAttribute('id');}
-   ghost.style.width=`${rect.width/scale}px`;ghost.style.height=`${rect.height/scale}px`;
-   const originals=dragged.row.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((canvas,i)=>{canvas.width=originals[i].width;canvas.height=originals[i].height;canvas.getContext('2d').drawImage(originals[i],0,0);});
-   overlay.append(ghost);dragged.row.classList.add('dragging');overlay.classList.add('squad-group-reordering');dragged.active=true;dragged.frame=requestAnimationFrame(updateDrag);
-  }
-  dragged.x=e.clientX;dragged.y=e.clientY;
- });
- overlay.addEventListener('pointerup',e=>{if(!dragged||e.pointerId!==dragged.pointer)return;const {from,index,active}=dragged;cancelDrag();if(active&&from!==index)move(from,index);});
- overlay.addEventListener('pointercancel',cancelDrag);overlay.addEventListener('lostpointercapture',cancelDrag);
  overlay.addEventListener('keydown',e=>{
-  e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if(dragged?.active){cancelDrag();return;}close();return;}
+  e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close();return;}
   const row=e.target.closest('[data-group]');if(row&&e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const from=Number(row.dataset.group),to=from+(e.key==='ArrowUp'?-1:1);if(to>=0&&to<draft.length){move(from,to);list.children[to].querySelector('.squad-group-figures').focus();}}
   if(e.key==='Tab'){const focusable=[...dialog.querySelectorAll('button:not(:disabled),input')].filter(el=>!el.closest('[hidden]'));const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===dialog)){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
  });
  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
  render();dialog.focus();
- return {dispose(){cancelDrag();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();}};
+ return {dispose(){sorting.dispose();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();}};
 }

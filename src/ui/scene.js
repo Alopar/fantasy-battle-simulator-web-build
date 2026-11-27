@@ -10,7 +10,7 @@ import { createPlantMap } from '../core/plants.js';
  * правая перетаскивает её по полю, колесо меняет зум, WASD или стрелки тоже двигают камеру.
  * Вращение: по горизонтали вокруг вертикальной оси без ограничений,
  * по вертикали наклон от почти горизонтального взгляда до почти сверху.
- * Ctrl в управлении не участвует.
+ * Касание выбирает клетку, один палец двигает камеру, два вращают и масштабируют.
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -22,7 +22,7 @@ import { SUN_DIRECTION } from './daylight.js';
 import { battlefieldFogRange } from './atmosphere.js';
 import { createGrass } from './grass.js';
 import { getGraphicsSettings, subscribeGraphics } from './graphicsSettings.js';
-import { stageScale } from './stage.js';
+import { bindBattleCamera } from './input/battleCamera.js';
 import { getBattleSettings, setBattleGridVisible } from './battleSettings.js';
 
 /** Вертикальный угол шире удвоенного наклона: горизонт входит в начальный кадр. */
@@ -32,10 +32,8 @@ const DEFAULT_ELEVATION = THREE.MathUtils.degToRad(28);
 /** Пределы наклона: почти горизонт и почти вертикаль (ровно 90° даёт вырождение lookAt). */
 const MIN_ELEVATION = THREE.MathUtils.degToRad(1);
 const MAX_ELEVATION = THREE.MathUtils.degToRad(89);
-/** Радиан поворота на один пиксель перетаскивания средней кнопкой. */
+/** Радиан поворота на один пиксель перемещения указателя. */
 const ROTATE_RAD_PER_PX = 0.006;
-/** Дальше этого сдвига левая кнопка уже не клик и клетку не выбирает. */
-const CLICK_SLOP_PX = 5;
 /**
  * Нижняя граница sin(наклона) при пересчёте вертикального пана в мировые единицы.
  * Почти у горизонта без неё один пиксель уводил бы цель на десятки клеток.
@@ -234,21 +232,9 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		clampTarget();
 	};
 
-	const pressed = new Set();
 	const dom = renderer.domElement;
-	/** @type {'pan' | 'rotate' | null} */
-	let gesture = null;
-	let gesturePointerId = 0;
-	let lastX = 0;
-	let lastY = 0;
-	/** Нажатие левой кнопки. Клетка выбирается на отпускании, если указатель почти не сдвинулся. */
-	/** @type {{pointerId: number, x: number, y: number} | null} */
-	let press = null;
-	/** Выделенная клетка. Подсветки нет: это только состояние выбора. */
 	/** @type {{x: number, y: number} | null} */
 	let selectedCell = null;
-	/** @type {{x: number, y: number} | null} */
-	let hoverPointer = null;
 
 	const raycaster = new THREE.Raycaster();
 	const pointerNdc = new THREE.Vector2();
@@ -284,91 +270,30 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		return { x, y };
 	};
 
-	const onPointerDown = (event) => {
-		if (event.button === 0) {
-			press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-			if (gesture === null) dom.setPointerCapture(event.pointerId);
-			return;
-		}
-		// 1 — средняя, вращение. 2 — правая, перенос. Ctrl на жест не влияет.
-		if (event.button !== 1 && event.button !== 2) return;
-		if (gesture !== null) return;
-		gesture = event.button === 1 ? 'rotate' : 'pan';
-		gesturePointerId = event.pointerId;
-		lastX = event.clientX;
-		lastY = event.clientY;
-		dom.setPointerCapture(event.pointerId);
-	};
-	const onPointerMove = (event) => {
-		hoverPointer = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY };
-		if (gesture === null || event.pointerId !== gesturePointerId) return;
-		const pointerScale = stageScale();
-		const dx = (event.clientX - lastX) / pointerScale;
-		const dy = (event.clientY - lastY) / pointerScale;
-		lastX = event.clientX;
-		lastY = event.clientY;
-		if (gesture === 'rotate') {
-			// Горизонталь крутит вокруг вертикальной оси без предела, вертикаль меняет наклон в заданных пределах.
+	const controls = bindBattleCamera(dom, {
+		pan(dx, dy) {
+			const scale = worldPerPixel();
+			panView(-dx * scale, (dy * scale) / Math.max(Math.sin(elevation), PAN_MIN_SIN));
+		},
+		rotate(dx, dy) {
 			yaw -= dx * ROTATE_RAD_PER_PX;
-			elevation = THREE.MathUtils.clamp(
-				elevation + dy * ROTATE_RAD_PER_PX,
-				MIN_ELEVATION,
-				MAX_ELEVATION,
-			);
-			return;
-		}
-		const scale = worldPerPixel();
-		panView(-dx * scale, (dy * scale) / Math.max(Math.sin(elevation), PAN_MIN_SIN));
-	};
-	const onPointerUp = (event) => {
-		if (event.button === 0 && press && event.pointerId === press.pointerId) {
-			const dx = event.clientX - press.x;
-			const dy = event.clientY - press.y;
-			press = null;
-			if (gesture === null && dom.hasPointerCapture(event.pointerId)) {
-				dom.releasePointerCapture(event.pointerId);
-			}
-			if (dx * dx + dy * dy <= CLICK_SLOP_PX * CLICK_SLOP_PX) {
-				const cell = cellAt(event.clientX, event.clientY);
-				selectedCell = cell;
-				dom.dispatchEvent(new CustomEvent('battle-cell-select', { bubbles: true, detail: cell }));
-			}
-		}
-		if (gesture === null || event.pointerId !== gesturePointerId) return;
-		const gestureButton = gesture === 'rotate' ? 1 : 2;
-		if (event.button !== gestureButton) return;
-		gesture = null;
-		if (dom.hasPointerCapture(event.pointerId)) dom.releasePointerCapture(event.pointerId);
-	};
-	const onPointerCancel = (event) => {
-		hoverPointer = null;
-		if (press && event.pointerId === press.pointerId) press = null;
-		if (gesture !== null && event.pointerId === gesturePointerId) gesture = null;
-		if (dom.hasPointerCapture(event.pointerId)) dom.releasePointerCapture(event.pointerId);
-	};
-	const clearHover = () => { hoverPointer = null; };
-	const onWheel = (event) => {
-		event.preventDefault();
-		distance *= Math.exp(event.deltaY * 0.001);
-		clampDistance();
-	};
-	const onKeyDown = (event) => {
-		if (event.code === 'ControlLeft' || event.code === 'ControlRight') return;
-		pressed.add(event.code);
-	};
-	const onKeyUp = (event) => {
-		pressed.delete(event.code);
-	};
-
-	dom.addEventListener('pointerdown', onPointerDown);
-	dom.addEventListener('pointermove', onPointerMove);
-	dom.addEventListener('pointerup', onPointerUp);
-	dom.addEventListener('pointercancel', onPointerCancel);
-	dom.addEventListener('pointerleave', clearHover);
-	window.addEventListener('blur', clearHover);
-	dom.addEventListener('wheel', onWheel, { passive: false });
-	window.addEventListener('keydown', onKeyDown);
-	window.addEventListener('keyup', onKeyUp);
+			elevation = THREE.MathUtils.clamp(elevation + dy * ROTATE_RAD_PER_PX, MIN_ELEVATION, MAX_ELEVATION);
+		},
+		zoom(factor) {
+			distance *= factor;
+			clampDistance();
+		},
+		keyboardPan(right, forward, dt) {
+			const speed = distance * KEY_PAN_SPEED * dt;
+			panView(right * speed, forward * speed);
+		},
+		select({ x, y }) {
+			// Apply pending camera motion before raycasting on the release frame.
+			placeCamera();
+			selectedCell = cellAt(x, y);
+			dom.dispatchEvent(new CustomEvent('battle-cell-select', { bubbles: true, detail: selectedCell }));
+		},
+	});
 
 	let initialized = false;
 	const resize = () => {
@@ -401,17 +326,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 	const update = (dtSeconds) => {
 		if (Number.isFinite(dtSeconds)) environmentTime += Math.max(0, Math.min(dtSeconds, 0.1));
 		terrain?.update(environmentTime);
-		let dx = 0;
-		let dz = 0;
-		if (pressed.has('KeyA') || pressed.has('ArrowLeft')) dx -= 1;
-		if (pressed.has('KeyD') || pressed.has('ArrowRight')) dx += 1;
-		if (pressed.has('KeyW') || pressed.has('ArrowUp')) dz -= 1;
-		if (pressed.has('KeyS') || pressed.has('ArrowDown')) dz += 1;
-		if (dx !== 0 || dz !== 0) {
-			const speed = distance * KEY_PAN_SPEED * dtSeconds;
-			// W и S тянут по глубине сцены: W (dz < 0) — вперёд от камеры.
-			panView(dx * speed, -dz * speed);
-		}
+		controls.update(dtSeconds);
 		placeCamera();
 		grass?.update(dtSeconds, camera);
 		shadowCompositor.render(scene, camera);
@@ -427,15 +342,7 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 
 	const dispose = () => {
 		observer.disconnect();
-		dom.removeEventListener('pointerdown', onPointerDown);
-		dom.removeEventListener('pointermove', onPointerMove);
-		dom.removeEventListener('pointerup', onPointerUp);
-		dom.removeEventListener('pointercancel', onPointerCancel);
-		dom.removeEventListener('pointerleave', clearHover);
-		window.removeEventListener('blur', clearHover);
-		dom.removeEventListener('wheel', onWheel);
-		window.removeEventListener('keydown', onKeyDown);
-		window.removeEventListener('keyup', onKeyUp);
+		controls.dispose();
 		shrubs.dispose();
 		unsubscribeGraphics();
 		grass?.dispose();
@@ -464,7 +371,8 @@ export function createScene(container, field, { seed = 0, plants = createPlantMa
 		},
 		dispose,
 		get hoveredCell() {
-			return hoverPointer && gesture === null ? cellAt(hoverPointer.x, hoverPointer.y) : null;
+			const point = controls.hover;
+			return point ? cellAt(point.x, point.y) : null;
 		},
 		get selectedCell() {
 			return selectedCell ? { x: selectedCell.x, y: selectedCell.y } : null;

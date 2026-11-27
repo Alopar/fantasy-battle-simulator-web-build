@@ -258,6 +258,9 @@
 .squad-placement-bar .k-action{font-size:15px;min-height:32px;padding:4px 10px}
 .squad-details{border-left:1px solid #abbfce26;overflow:auto;scrollbar-width:thin}
 .squad-inspector{padding:24px 20px 18px;flex:none}
+.squad-inspector-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.squad-inspector-header h3{flex:1}
+.squad-inspector-header .k-action-icon{flex:none}
 .squad-selection{display:flex;align-items:center;gap:12px;min-height:92px;margin:10px 0}
 .squad-selection>div{display:flex;flex-direction:column;gap:6px;min-width:0}
 .squad-selection strong{font:24px/1.15 var(--k-font-display);overflow-wrap:anywhere}
