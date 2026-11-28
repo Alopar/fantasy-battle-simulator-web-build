@@ -206,7 +206,6 @@ export function mountBattlePlanEditor(panel, {toolkit, onChange}) {
  });
  remove.addEventListener('click', () => apply(null));
  for (const button of form.querySelectorAll('[data-plan-close]')) button.addEventListener('click', () => dialog.close());
- dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
  dialog.addEventListener('keydown', event => event.stopPropagation());
  return {refresh};
 }

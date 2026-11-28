@@ -231,9 +231,7 @@ export function openSettings(options = {}) {
 				return;
 			}
 			if (button.dataset.action === 'close') close();
-			return;
 		}
-		if (event.target === overlay) close();
 	};
 
 	/** @param {KeyboardEvent} event */
@@ -262,6 +260,9 @@ export function openSettings(options = {}) {
 		}
 	};
 
+	overlay.addEventListener('mousedown', event => {
+		if (event.target === overlay) event.preventDefault();
+	});
 	overlay.addEventListener('click', onClick);
 	overlay.addEventListener('keydown', onKey);
 	overlay.querySelector('[data-action="close"]').focus();

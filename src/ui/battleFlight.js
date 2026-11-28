@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from '../vendor/three.module.js';
 
-const LOOK_SPEED = 2.16;
+const LOOK_SPEED = 1.08;
 const PITCH_LIMIT = MathUtils.degToRad(89);
 const GROUND_CLEARANCE = 1;
 

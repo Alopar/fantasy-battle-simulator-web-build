@@ -48,5 +48,6 @@
 		"color": "#ff782d"
 	},
 	"scarlet_magister": { "code": "g", "color": "#d4a348" },
-	"scarlet_archmage": { "code": "r", "color": "#e1c5b0" }
+	"scarlet_archmage": { "code": "r", "color": "#e1c5b0" },
+	"wolf": { "code": "l", "color": "#8c939b" }
 }

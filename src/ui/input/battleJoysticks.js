@@ -1,4 +1,4 @@
-const ACTIVATION_TOP = 0.75;
+const ACTIVATION_TOP = 0.625;
 const DEAD_ZONE = 0.12;
 const CENTER = Object.freeze({ x: 0, y: 0 });
 

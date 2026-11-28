@@ -181,10 +181,13 @@ export function createMenu(container, options) {
 			if (previousFocus?.isConnected) previousFocus.focus();
 		};
 		closeDeleteDialog = close;
+		overlay.addEventListener('mousedown', event => {
+			if (event.target === overlay) event.preventDefault();
+		});
 		overlay.addEventListener('click', event => {
 			const action = event.target.closest('[data-dialog-action]')?.dataset.dialogAction;
 			if (action === 'confirm') { close(); onDelete(preset); }
-			else if (action === 'cancel' || event.target === overlay) close();
+			else if (action === 'cancel') close();
 		});
 		overlay.addEventListener('keydown', event => {
 			event.stopImmediatePropagation();

@@ -295,6 +295,22 @@
 			"ranged": [],
 			"volume": 1,
 			"scale": 1
+		},
+		{
+			"id": "wolf",
+			"name": { "ru": "Волк", "en": "Wolf" },
+			"description": {
+				"ru": "Быстрый хищник. Кусает врагов в ближнем бою и шагает каждый тик.",
+				"en": "A fast predator. Bites enemies in melee and steps every tick."
+			},
+			"body": "flesh",
+			"hp": 20,
+			"armor": 0,
+			"traits": ["fast"],
+			"melee": ["teeth"],
+			"ranged": [],
+			"volume": 1,
+			"scale": 1
 		}
 	]
 }

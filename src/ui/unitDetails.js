@@ -327,7 +327,6 @@ export function createUnitDetails(container, { player, record }) {
 	});
 	const containKeys = (event) => event.stopPropagation();
 	root.addEventListener('keydown', containKeys);
-	backdrop.addEventListener('click', close);
 	root.addEventListener('mousedown', keepCameraFocus);
 	root.addEventListener('click', onClick);
 	container.addEventListener('battle-cell-select', onCell);
@@ -349,7 +348,6 @@ export function createUnitDetails(container, { player, record }) {
 			scrollEl.removeEventListener('k-change', onScrollChange);
 			toolkit.dispose();
 			root.removeEventListener('keydown', containKeys);
-			backdrop.removeEventListener('click', close);
 			root.removeEventListener('mousedown', keepCameraFocus);
 			root.removeEventListener('click', onClick);
 			root.removeEventListener('error', onPictogramError, true);

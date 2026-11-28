@@ -9,6 +9,7 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
  const ru=getLocale()==='ru',label=(a,b)=>ru?a:b;
  let draft=structuredClone(groups);
  const previousFocus=document.activeElement;
+ const backdropInput=new AbortController();
  const overlay=document.createElement('div');overlay.className='modal settings-modal squad-composition';
  const portrait=type=>`<canvas class="squad-portrait" width="80" height="80" data-portrait="${escapeHtml(type)}" aria-hidden="true"></canvas>`;
  overlay.innerHTML=`<section class="modal-window settings-window squad-composition-window" role="dialog" aria-modal="true" aria-labelledby="squad-composition-title" tabindex="-1">
@@ -97,8 +98,10 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
   for(const canvas of list.querySelectorAll('.squad-group-preview'))paintUnits(canvas);toolkit.refresh();total();syncGroupsScroll();
  }
  function total(){const invalid=[...list.querySelectorAll('input[type="number"]')].some(input=>!input.value||!input.validity.valid);const count=draft.reduce((n,g)=>n+g.count,0);overlay.querySelector('.squad-composition-total').innerHTML=`<strong>${count.toLocaleString(ru?'ru':'en')}</strong><span>${label('бойцов в отряде','units in squad')}</span>`;overlay.querySelector('[data-compose="apply"]').disabled=invalid||!count||count>10000;}
- function close(){sorting.dispose();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();previousFocus?.focus();onClose();}
+ function dispose(){backdropInput.abort();sorting.dispose();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();}
+ function close(){dispose();previousFocus?.focus();onClose();}
  function move(from,to){const [g]=draft.splice(from,1);draft.splice(to,0,g);render();}
+ document.addEventListener('mousedown',e=>{if(!dialog.contains(e.target))e.preventDefault();},{capture:true,signal:backdropInput.signal});
  overlay.addEventListener('click',e=>{
   const el=e.target.closest('button');if(!el)return;
   error.textContent='';
@@ -130,7 +133,6 @@ export function openSquadComposition(parent,{toolkit,groups,icons,onApply,onClos
   const row=e.target.closest('[data-group]');if(row&&e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const from=Number(row.dataset.group),to=from+(e.key==='ArrowUp'?-1:1);if(to>=0&&to<draft.length){move(from,to);list.children[to].querySelector('.squad-group-figures').focus();}}
   if(e.key==='Tab'){const focusable=[...dialog.querySelectorAll('button:not(:disabled),input')].filter(el=>!el.closest('[hidden]'));const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===dialog)){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
  });
- overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
  render();dialog.focus();
- return {dispose(){sorting.dispose();previewResize.disconnect();paletteResize.disconnect();groupsResize.disconnect();overlay.remove();toolkit.refresh();}};
+ return {dispose};
 }
